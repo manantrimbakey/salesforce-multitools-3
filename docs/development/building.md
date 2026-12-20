@@ -28,8 +28,8 @@
 `watch:esbuild`. After editing client code: `pnpm run build:client`, then **Developer: Reload Window** in the
 Extension Development Host. For live rebuilds run `pnpm run watch:client` in a terminal.
 
-Test with a Salesforce project that has `.sf/config.json` or `.sfdx/sfdx-config.json` (the extension does not
-activate otherwise).
+Test with a Salesforce project that has `sfdx-project.json`, `.sf/config.json` or `.sfdx/sfdx-config.json` (the
+extension does not activate otherwise).
 
 ## Tests
 

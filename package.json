@@ -29,6 +29,7 @@
         "Apex Developer"
     ],
     "activationEvents": [
+        "workspaceContains:sfdx-project.json",
         "workspaceContains:**/.sfdx/sfdx-config.json",
         "workspaceContains:**/.sf/config.json"
     ],
