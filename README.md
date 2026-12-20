@@ -72,7 +72,7 @@ Compare a permission set or profile between two sources, side by side:
 
 - VS Code 1.90.0+
 - Salesforce CLI, with an authorized org. The extension uses your project's default org (`target-org` in `.sf/config.json`, or `defaultusername` in `.sfdx/sfdx-config.json`) and falls back to your global setting
-- The extension starts only in Salesforce projects, meaning workspaces that contain `.sf/config.json` or `.sfdx/sfdx-config.json`
+- The extension starts only in Salesforce projects, meaning workspaces that contain `sfdx-project.json` (it then starts by itself when you open the folder), `.sf/config.json` or `.sfdx/sfdx-config.json`
 
 ## 🤓 Installation 🤓
 
