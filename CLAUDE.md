@@ -38,7 +38,7 @@ The owner tests the extension on real orgs and reports what breaks, so most of t
 
 ## Project state
 
-Public open-source repo. 0.11.0 is released (Marketplace, Open VSX, tag `v0.11.0`, GitHub release): permission sets, profiles and
+Public open-source repo. 0.11.1 is released (Marketplace, Open VSX, tag `v0.11.1`, GitHub release): permission sets, profiles and
 permission set groups can be compared (org / branch / working tree sources), with export and warnings. Next candidates live in
 `tasks/todo.md`.
 
@@ -84,7 +84,9 @@ show the new version, so poll `vsce show` / the Open VSX API before calling it f
 - Debug logs: `DebugLogService` (list/delete/trace flags/debug levels), `LogStorage` (cache in
   `<workspace>/.sfdx/_multi-tool/debug-logs/<org>/`), `logBodyClient` (streamed bodies).
 - Webview: `client/src/components/{mainBody,componentFileSwitcher,debugLogFetcher}`, typed API in `client/src/api`.
-- Activates only when the workspace has `.sfdx/sfdx-config.json` or `.sf/config.json`.
+- Activates only when the workspace root has `sfdx-project.json`, `.sfdx/sfdx-config.json` or `.sf/config.json` (`src/utils/projectDetect.ts`).
+  The `workspaceContains` activation events must include `sfdx-project.json`: `.sf` / `.sfdx` are hidden (`files.exclude`) and
+  gitignored in SFDX projects, so VS Code's activation search never sees them and the extension stayed off until a command ran.
 - Config namespace is `salesforceMultitools-3` (settings) while command ids are `salesforce-multitools-3.*`. Easy to mix up.
 - Permission compare: `src/services/permissionCompare/` (org via SOQL, branch via `git show` + `fast-xml-parser`, normalize + diff are
   pure), routes `/api/compare/*` (`context`, `items`, `run`, `export`), UI `client/src/components/permissionCompare`. Items are

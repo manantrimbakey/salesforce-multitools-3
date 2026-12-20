@@ -4,27 +4,21 @@ import * as vscode from 'vscode';
 import { SFUtils } from './utils/sfutils';
 import { Logger, LogLevel } from './utils/logger';
 import { ConfigUtils } from './utils/config';
+import { isSalesforceProject } from './utils/projectDetect';
 import { CommandHandler } from './commands/commandHandler';
 import { ConfigWatcher } from './configWatcher';
 import { SidebarProvider } from './features/sidePanel/SidebarProvider';
 import { DebugLogWebviewPanel } from './features/debugLogs/webviewPanel';
 
-/** Files whose presence in the workspace root marks a Salesforce project with a default org */
-const ORG_CONFIG_FILES: ReadonlyArray<readonly string[]> = [
-    ['.sfdx', 'sfdx-config.json'],
-    ['.sf', 'config.json'],
-];
-
-async function hasOrgConfig(workspaceRoot: vscode.Uri): Promise<boolean> {
-    const results = await Promise.all(
-        ORG_CONFIG_FILES.map((segments) =>
-            vscode.workspace.fs.stat(vscode.Uri.joinPath(workspaceRoot, ...segments)).then(
-                () => true,
-                () => false,
-            ),
-        ),
-    );
-    return results.some(Boolean);
+async function inSalesforceProject(workspaceRoot: vscode.Uri): Promise<boolean> {
+    return isSalesforceProject(async (segments) => {
+        try {
+            await vscode.workspace.fs.stat(vscode.Uri.joinPath(workspaceRoot, ...segments));
+            return true;
+        } catch {
+            return false;
+        }
+    });
 }
 
 /**
@@ -33,7 +27,7 @@ async function hasOrgConfig(workspaceRoot: vscode.Uri): Promise<boolean> {
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
     // Only activate in Salesforce projects (the logger is not initialized yet, so stay silent otherwise)
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri;
-    if (!workspaceRoot || !(await hasOrgConfig(workspaceRoot))) {
+    if (!workspaceRoot || !(await inSalesforceProject(workspaceRoot))) {
         return;
     }
 
