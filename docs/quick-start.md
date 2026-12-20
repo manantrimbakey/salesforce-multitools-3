@@ -16,7 +16,7 @@ This guide will help you get up and running with the Salesforce Multitools exten
 
 The extension automatically activates when it detects a Salesforce project. It looks for:
 
-- A `.sfdx/sfdx-config.json` file in your workspace
+- An `sfdx-project.json` file in your workspace root (also accepted: `.sf/config.json` or `.sfdx/sfdx-config.json`)
 
 If you're not using SFDX, you can still activate the extension, but some features may require additional configuration.
 

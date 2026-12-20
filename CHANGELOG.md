@@ -4,6 +4,10 @@ All notable changes to the "salesforce-multitools-3" extension will be documente
 
 ## [Unreleased]
 
+### Bug fixes
+
+- The extension now starts by itself when you open a Salesforce project (a folder with `sfdx-project.json`). Before, it often stayed off until you ran one of its commands. Folders that are not Salesforce projects are left alone
+
 ## [0.11.0]
 
 ### Features
