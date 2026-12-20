@@ -6,3 +6,9 @@ node_modules
 
 # Debug logs (they can contain org data, never commit them)
 *.log
+
+# Local-only dev scripts (not part of the repo)
+scripts/dev/download-openvsx.js
+scripts/dev/downloadPoller.js
+scripts/dev/poll-version.js
+scripts/dev/speedtest.js
