@@ -31,7 +31,7 @@ suite('metadataUtils', () => {
         });
     });
 
-    test('maps custom objects to their DeveloperName and ignores standard objects', () => {
+    test('maps custom objects to their DeveloperName and lists standard objects', () => {
         assert.deepStrictEqual(getMetadataInfoFromFilePath('/p/objects/Invoice__c/Invoice__c.object-meta.xml'), {
             type: 'CustomObject',
             apiName: 'Invoice',
@@ -40,11 +40,82 @@ suite('metadataUtils', () => {
             getMetadataInfoFromFilePath('/p/objects/ns__Invoice__c/ns__Invoice__c.object-meta.xml'),
             { type: 'CustomObject', apiName: 'Invoice' },
         );
-        assert.strictEqual(getMetadataInfoFromFilePath('/p/objects/Account/Account.object-meta.xml'), null);
+        assert.deepStrictEqual(getMetadataInfoFromFilePath('/p/objects/Account/Account.object-meta.xml'), {
+            type: 'CustomObject',
+            apiName: 'Account',
+            listed: true,
+        });
+    });
+
+    test('recognizes other metadata by directory and suffix', () => {
+        const cases: [string, string, string][] = [
+            ['/p/flows/My_Flow.flow-meta.xml', 'Flow', 'My_Flow'],
+            ['/p/permissionsets/PS.permissionset-meta.xml', 'PermissionSet', 'PS'],
+            ['/p/objects/Account/fields/F__c.field-meta.xml', 'CustomField', 'Account.F__c'],
+            ['C:\\p\\objects\\A__c\\listViews\\All.listView-meta.xml', 'ListView', 'A__c.All'],
+            ['/p/customMetadata/Type.Record.md-meta.xml', 'CustomMetadata', 'Type.Record'],
+            ['/p/staticresources/lib/js/app.js', 'StaticResource', 'lib'],
+            ['/p/staticresources/logo.png', 'StaticResource', 'logo'],
+            ['/p/staticresources/logo.resource-meta.xml', 'StaticResource', 'logo'],
+            ['/p/workflows/Case.workflow-meta.xml', 'Workflow', 'Case'],
+            ['/p/contentassets/logo.asset', 'ContentAsset', 'logo'],
+        ];
+        for (const [file, type, apiName] of cases) {
+            assert.deepStrictEqual(getMetadataInfoFromFilePath(file), { type, apiName, listed: true }, file);
+        }
+        // Classes keep the Tooling lookup, from the body or its meta file
+        assert.deepStrictEqual(getMetadataInfoFromFilePath('/p/classes/A.cls-meta.xml'), {
+            type: 'ApexClass',
+            apiName: 'A',
+        });
+    });
+
+    test('keeps the folder of reports, email templates and documents', () => {
+        assert.deepStrictEqual(getMetadataInfoFromFilePath('/p/reports/Sales/Q1.report-meta.xml'), {
+            type: 'Report',
+            apiName: 'Sales/Q1',
+            folder: 'Sales',
+            listed: true,
+        });
+        assert.deepStrictEqual(getMetadataInfoFromFilePath('/p/email/unfiled$public/Hi.email'), {
+            type: 'EmailTemplate',
+            apiName: 'unfiled$public/Hi',
+            folder: 'unfiled$public',
+            listed: true,
+        });
+        assert.deepStrictEqual(getMetadataInfoFromFilePath('/p/documents/Brand/logo.png-meta.xml'), {
+            type: 'Document',
+            apiName: 'Brand/logo.png',
+            folder: 'Brand',
+            listed: true,
+        });
+    });
+
+    test('recognizes a document from its content file, and not the folder file', () => {
+        assert.deepStrictEqual(getMetadataInfoFromFilePath('/p/documents/Brand/logo.png'), {
+            type: 'Document',
+            apiName: 'Brand/logo.png',
+            folder: 'Brand',
+            listed: true,
+        });
+        assert.notStrictEqual(
+            getMetadataInfoFromFilePath('/p/documents/Brand.documentFolder-meta.xml')?.type,
+            'Document',
+        );
+    });
+
+    test('a project stored under a "documents" folder keeps its real types', () => {
+        assert.deepStrictEqual(getMetadataInfoFromFilePath('/h/documents/proj/force-app/flows/F.flow-meta.xml'), {
+            type: 'Flow',
+            apiName: 'F',
+            listed: true,
+        });
     });
 
     test('returns null for unrelated files', () => {
-        assert.strictEqual(getMetadataInfoFromFilePath('/p/README.md'), null);
+        for (const file of ['/p/README.md', '/p/docs/notes.md-meta.xml', '/p/flows/readme.txt', '/p/x.settings']) {
+            assert.strictEqual(getMetadataInfoFromFilePath(file), null, file);
+        }
     });
 });
 
