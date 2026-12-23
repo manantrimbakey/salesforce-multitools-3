@@ -4,6 +4,8 @@ All notable changes to the "salesforce-multitools-3" extension will be documente
 
 ## [Unreleased]
 
+## [0.12.0]
+
 ### Features
 
 - Last modified details now work for far more than Apex, Lightning components and custom objects: flows, permission sets, profiles, page layouts, custom metadata records, custom and standard objects with their fields, validation rules, record types and list views, static resources, email templates, reports, dashboards, workflows and many other metadata types
