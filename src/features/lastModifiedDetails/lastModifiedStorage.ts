@@ -27,6 +27,11 @@ function getSanitizedOrgId(orgId: string): string {
         .toLowerCase();
 }
 
+/** API names can contain "/" (folder items) and other characters a file name cannot hold */
+function toFileName(apiName: string): string {
+    return `${apiName.replace(/[<>:"/\\|?*]/g, (char) => encodeURIComponent(char).replace('*', '%2A'))}.json`;
+}
+
 /**
  * Store last modified information for a Salesforce metadata component
  * @param metadataType The type of metadata (ApexClass, LightningComponentBundle, etc.)
@@ -61,7 +66,7 @@ export async function storeLastModifiedInfo(
         await fs.promises.mkdir(metadataTypeFolder, { recursive: true });
 
         // Create or update the JSON file for this component
-        const filePath = path.join(metadataTypeFolder, `${apiName}.json`);
+        const filePath = path.join(metadataTypeFolder, toFileName(apiName));
 
         Logger.debug(`Storing last modified info to: ${filePath}`, 'LastModifiedStorage.storeLastModifiedInfo');
         await writeJsonFile(filePath, modifiedInfo);
@@ -107,7 +112,7 @@ export async function getStoredLastModifiedInfo(
             LAST_MODIFIED_SUBFOLDER,
             orgId,
             metadataType,
-            `${apiName}.json`,
+            toFileName(apiName),
         );
 
         return await readJsonFile<LastModifiedInfo>(filePath);
