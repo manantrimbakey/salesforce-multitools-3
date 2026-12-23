@@ -31,7 +31,7 @@ The sidebar provides a clean interface with:
 
 See who modified your code last and when, get notified and blame them!
 
-- Track who last modified each Salesforce component
+- Track who last modified each Salesforce component: Apex, LWC, Aura, flows, objects and fields, permission sets, profiles, layouts and [many more](./docs/features/last-modified-details.md)
 - Displays timestamps of when changes were made
 - Integrates with CodeLens for in-line visibility
 - Automatic refresh at configurable intervals (`salesforceMultitools-3.lastModifiedAutoRefreshInterval`, default 15 seconds, `0` turns it off). Refreshing pauses while the window is not focused
