@@ -53,7 +53,7 @@ async function queryTooling(metadataInfo: MetadataInfo): Promise<FoundRecord | '
 /**
  * Get last modified by and date for a Salesforce source file
  * @param filePath The path to the Salesforce file
- * @param forceRefresh Ignore recently listed results
+ * @param forceRefresh Do not join a call that is already running
  */
 export async function getFileLastModifiedInfo(filePath: string, forceRefresh = false): Promise<LastModifiedResult> {
     try {

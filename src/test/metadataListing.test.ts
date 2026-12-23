@@ -14,9 +14,10 @@ function fakeConnection(data: Record<string, unknown>) {
     const calls: string[] = [];
     const connection = {
         metadata: {
-            list: async ([query]: Query[]) => {
-                calls.push(query.type);
-                return data[query.type];
+            list: async (queries: Query[]) => {
+                calls.push(queries.map((query) => query.type).join());
+                const found = queries.flatMap((query) => data[query.type] ?? []);
+                return found.length === 1 ? found[0] : found;
             },
         },
     } as unknown as Parameters<typeof findInListing>[0];
@@ -68,35 +69,60 @@ suite('metadataListing', () => {
         assert.strictEqual(typeof found === 'object' && found.lastModifiedDate, '2026-01-01T00:00:00Z');
     });
 
-    test('dates a custom metadata record by its SystemModstamp, or calls it undated without access', async () => {
-        const { connection } = fakeConnection({ CustomMetadata: item('T.One', '1970-01-01T00:00:00.000Z') });
+    test('dates a custom metadata record by its SystemModstamp, listing again only when it moves', async () => {
+        const { connection, calls } = fakeConnection({ CustomMetadata: item('T.One', '1970-01-01T00:00:00.000Z') });
         const info = { type: 'CustomMetadata', apiName: 'T.One', listed: true };
         const queries: string[] = [];
+        let stamp = '2026-01-01T00:00:00.000+0000';
         Object.assign(connection, {
             query: async (soql: string) => {
                 queries.push(soql);
-                return { records: [{ SystemModstamp: '2026-01-01T00:00:00.000+0000' }] };
+                return { records: [{ SystemModstamp: stamp }] };
             },
         });
-        const found = await findInListing(connection, info, false);
-        assert.strictEqual(typeof found === 'object' && found.lastModifiedDate, '2026-01-01T00:00:00.000+0000');
+        const date = async () => {
+            const found = await findInListing(connection, info, false);
+            return typeof found === 'object' ? found.lastModifiedDate : found;
+        };
+        assert.strictEqual(await date(), stamp);
         assert.strictEqual(queries[0], "SELECT SystemModstamp FROM T__mdt WHERE QualifiedApiName = 'One'");
+        assert.strictEqual(await date(), stamp);
+        assert.strictEqual(calls.length, 1);
 
+        stamp = '2026-02-01T00:00:00.000+0000';
+        assert.strictEqual(await date(), stamp);
+        assert.strictEqual(calls.length, 2);
+    });
+
+    test('calls a custom metadata record undated without access to it', async () => {
+        const { connection } = fakeConnection({ CustomMetadata: item('T.One', '1970-01-01T00:00:00.000Z') });
         Object.assign(connection, {
             query: async () => {
                 throw new Error('INSUFFICIENT_ACCESS');
             },
         });
+        const info = { type: 'CustomMetadata', apiName: 'T.One', listed: true };
         assert.strictEqual(await findInListing(connection, info, false), 'undated');
     });
 
-    test('reuses a listing until a refresh is forced', async () => {
+    test('asks the org on every refresh, sharing only calls made at the same moment', async () => {
         const { connection, calls } = fakeConnection({ Flow: [item('F', '2026-01-01T00:00:00Z')] });
         const info = { type: 'Flow', apiName: 'F', listed: true };
-        await findInListing(connection, info, false);
-        await findInListing(connection, info, false);
+        const find = (force: boolean) => findInListing(connection, info, force);
+        await Promise.all([find(false), find(false)]);
         assert.strictEqual(calls.length, 1);
-        await findInListing(connection, info, true);
+        await find(false);
         assert.strictEqual(calls.length, 2);
+        await Promise.all([find(false), find(true)]);
+        assert.strictEqual(calls.length, 4);
+    });
+
+    test('lists the rule types of a container file three to a call', async () => {
+        const { connection, calls } = fakeConnection({});
+        await findInListing(connection, { type: 'Workflow', apiName: 'Case', listed: true }, false);
+        assert.deepStrictEqual(
+            calls.map((call) => call.split(',').length),
+            [3, 3, 1],
+        );
     });
 });

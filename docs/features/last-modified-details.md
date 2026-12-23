@@ -53,9 +53,12 @@ The status bar says "No last modified info"; hover it for the reason:
   next to them instead.
 - Not covered: bundle types other than LWC, Aura and static resources (such as Experience and digital experience
   bundles), and files that hold a child of a non-object type (such as bot versions).
-- Apart from the types in the first row, the extension asks the org for the list of a whole type and reuses it for one
-  minute, so a change made by someone else can take that long to appear. Clicking the status bar or CodeLens, or saving
-  the file, asks again at once.
+
+## When the org is asked
+
+When you open a file, when you save it, when the window gets focus again, and on the refresh interval (15 seconds).
+Requests made at the same moment share one call. One request is one API call for most files; a workflow file takes
+three, and a custom metadata record two the first time and after a change.
 
 ## Configuration
 

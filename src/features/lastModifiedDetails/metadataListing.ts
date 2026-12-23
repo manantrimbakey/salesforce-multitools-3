@@ -38,60 +38,99 @@ const CONTAINER_TYPES: Readonly<Record<string, readonly string[]>> = {
     ],
 };
 
-/** A whole type is listed at once, so reuse it for a while instead of asking on every poll */
-const CACHE_MS = 60_000;
+/** The Metadata API lists at most this many types in one call */
+const TYPES_PER_CALL = 3;
 
-const cache = new WeakMap<SfCore.Connection, Map<string, { at: number; items: Promise<ListedItem[]> }>>();
+/** Listings on their way, so that requests made at the same moment (open, focus, timer) share one call */
+const pending = new WeakMap<SfCore.Connection, Map<string, Promise<ListedItem[]>>>();
 
-function listType(
+function listTypes(
     connection: SfCore.Connection,
-    type: string,
+    types: readonly string[],
     folder: string | undefined,
     forceRefresh: boolean,
 ): Promise<ListedItem[]> {
-    let entries = cache.get(connection);
-    if (!entries) {
-        entries = new Map();
-        cache.set(connection, entries);
+    let calls = pending.get(connection);
+    if (!calls) {
+        calls = new Map();
+        pending.set(connection, calls);
     }
 
-    const key = `${type}:${folder ?? ''}`;
-    const cached = entries.get(key);
-    if (cached && !forceRefresh && Date.now() - cached.at < CACHE_MS) {
-        return cached.items;
+    const key = `${types.join()}:${folder ?? ''}`;
+    // A forced refresh (after a save) must not settle for an answer asked for before it
+    const running = forceRefresh ? undefined : calls.get(key);
+    if (running) {
+        return running;
     }
 
     const items = connection.metadata
-        .list([folder ? { type, folder } : { type }])
+        .list(types.map((type) => (folder ? { type, folder } : { type })))
         // A single result comes back as an object, none as null/undefined
         .then((result) => [result ?? []].flat() as unknown as ListedItem[]);
-    entries.set(key, { at: Date.now(), items });
-    // Do not cache failures
-    items.catch(() => entries.delete(key));
+    calls.set(key, items);
+    const done = () => {
+        if (calls.get(key) === items) {
+            calls.delete(key);
+        }
+    };
+    items.then(done, done);
     return items;
 }
 
-/**
- * The listing names who changed a custom metadata record but dates it 1970. The record's SystemModstamp has
- * the date; no API field on it holds the user.
- */
-async function readModstamp(connection: SfCore.Connection, item: ListedItem): Promise<ListedItem> {
-    const [type, record] = item.fullName.split('.');
+/** Who was last seen changing a custom metadata record, and at which SystemModstamp */
+const knownRecords = new WeakMap<SfCore.Connection, Map<string, ListedItem>>();
+
+async function queryModstamp(connection: SfCore.Connection, fullName: string): Promise<string | undefined> {
+    const [type, record] = fullName.split('.');
     // The type name goes into the FROM clause, so it must be a plain identifier
     if (!/^\w+$/.test(type) || !record) {
-        return item;
+        return undefined;
     }
     try {
         const result = await connection.query<{ SystemModstamp: string }>(
             `SELECT SystemModstamp FROM ${type}__mdt WHERE QualifiedApiName = '${soqlEscape(record)}'`,
         );
-        const modified = result.records[0]?.SystemModstamp;
-        return modified ? { ...item, lastModifiedDate: modified } : item;
+        return result.records[0]?.SystemModstamp;
     } catch (error) {
         // No access to the type, for example: the record is then reported as undated
-        Logger.warn(`Could not read SystemModstamp of ${item.fullName}: ${error}`, 'MetadataListing.readModstamp');
-        return item;
+        Logger.warn(`Could not read SystemModstamp of ${fullName}: ${error}`, 'MetadataListing.queryModstamp');
+        return undefined;
     }
+}
+
+/**
+ * The listing names who changed a custom metadata record but dates it 1970. The record's SystemModstamp has
+ * the date; no API field on it holds the user. While the stamp stays the same, so does the user, and the
+ * listing is not asked again.
+ */
+async function findCustomMetadata(
+    connection: SfCore.Connection,
+    fullName: string,
+    forceRefresh: boolean,
+): Promise<ListingResult> {
+    let records = knownRecords.get(connection);
+    if (!records) {
+        records = new Map();
+        knownRecords.set(connection, records);
+    }
+
+    const modified = await queryModstamp(connection, fullName);
+    const known = records.get(fullName);
+    if (!forceRefresh && known && known.lastModifiedDate === modified) {
+        return known;
+    }
+
+    const listed = await listTypes(connection, ['CustomMetadata'], undefined, forceRefresh);
+    const item = listed.find((entry) => entry.fullName === fullName);
+    if (!item) {
+        return 'missing';
+    }
+    if (!modified) {
+        return 'undated';
+    }
+    const found = { ...item, lastModifiedDate: modified };
+    records.set(fullName, found);
+    return found;
 }
 
 /** The org URL-encodes some names (page layouts), and so may the file name */
@@ -112,7 +151,7 @@ function isDated(item: ListedItem): boolean {
  * Find a component in the Metadata API listing of its type
  * @param connection Connection to the org
  * @param info Type and API name taken from the file path
- * @param forceRefresh Ignore recently listed results
+ * @param forceRefresh Do not join a call that is already running
  */
 export async function findInListing(
     connection: SfCore.Connection,
@@ -123,21 +162,25 @@ export async function findInListing(
     const childTypes = CONTAINER_TYPES[info.type];
     let matches: ListedItem[];
 
+    if (info.type === 'CustomMetadata') {
+        return findCustomMetadata(connection, wanted, forceRefresh);
+    }
+
     if (childTypes) {
-        const listed = await Promise.all(childTypes.map((type) => listType(connection, type, undefined, forceRefresh)));
+        const calls: Promise<ListedItem[]>[] = [];
+        for (let i = 0; i < childTypes.length; i += TYPES_PER_CALL) {
+            calls.push(listTypes(connection, childTypes.slice(i, i + TYPES_PER_CALL), undefined, forceRefresh));
+        }
+        const listed = await Promise.all(calls);
         matches = listed.flat().filter((item) =>
             // There is one labels file for the project; managed package labels are not in it
             info.type === 'CustomLabels' ? !item.fullName.includes('__') : item.fullName.startsWith(`${wanted}.`),
         );
     } else {
-        const items = await listType(connection, info.type, info.folder, forceRefresh);
+        const items = await listTypes(connection, [info.type], info.folder, forceRefresh);
         // Folder items: the org names them by their folder, the source path may hold parent folders too
         const names = info.folder ? [wanted, wanted.split('/').slice(-2).join('/')] : [wanted];
         matches = items.filter((item) => names.includes(decodeName(item.fullName)));
-
-        if (info.type === 'CustomMetadata' && matches.length) {
-            matches = [await readModstamp(connection, matches[0])];
-        }
     }
 
     if (!matches.length) {
