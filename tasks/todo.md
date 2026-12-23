@@ -108,3 +108,18 @@ Status: implemented on branch `feature/permission-compare`, NOT committed (user 
   some custom settings (Tooling `CustomObject` fallback).
 - NOT verified: F5 in a real VS Code host (command, panel, RPC under CSP), branch-vs-branch in a real project (only a temp repo in tests),
   record types / layouts / login hours (not compared), very large profiles (field permission volume).
+
+# Feature: last modified details for more metadata types
+
+On branch `feature/last-modified-types` (off `dev2`).
+
+- [x] Type table generated from the CLI metadata registry (`scripts/dev/generate-metadata-types.js`)
+- [x] Lookup by Metadata API listing (cached 1 min); Apex, LWC, Aura and custom objects keep the Tooling query
+- [x] Plain reasons for "not in org" and "no date recorded"; stale CodeLens removed
+- [x] Tests, docs, README, CHANGELOG
+- [x] CodeLens in a real VS Code host against 4rst (every seeded and retrieved type, date updates after a redeploy)
+- [ ] By hand: status bar texts and tooltips, refresh timer
+- [ ] Not covered: other bundle types, children of non-object types (bot versions); nested report / dashboard folders not tried
+
+Verified on 4rst: `Compare_Test_*` items deployed for the types it had none of (they stay in the org), then the
+extension run in a VS Code test host. Custom metadata records have no modified date in the Metadata API.

@@ -47,35 +47,14 @@ export function registerLastModifiedCommands(context: vscode.ExtensionContext): 
     // Register the code lens provider
     codeLensProvider = new LastModifiedCodeLensProvider();
 
-    // Use a more permissive pattern for LWC and Aura file detection
     const codeLensRegistration = vscode.languages.registerCodeLensProvider(
         [
-            { scheme: 'file', pattern: '**/*.cls' },
-            { scheme: 'file', pattern: '**/*.trigger' },
-            { scheme: 'file', pattern: '**/*.page' },
-            { scheme: 'file', pattern: '**/*.component' },
-            // More specific LWC patterns to ensure all file types are covered
-            { scheme: 'file', pattern: '**/lwc/**/*.js' },
-            { scheme: 'file', pattern: '**/lwc/**/*.js-meta.xml' },
-            { scheme: 'file', pattern: '**/lwc/**/*.css' },
-            { scheme: 'file', pattern: '**/lwc/**/*.html' },
-            { scheme: 'file', pattern: '**/lwc/**/*.xml' },
-            // More specific Aura patterns
-            { scheme: 'file', pattern: '**/aura/**/*.js' },
-            { scheme: 'file', pattern: '**/aura/**/*.cmp' },
-            { scheme: 'file', pattern: '**/aura/**/*.css' },
-            { scheme: 'file', pattern: '**/aura/**/*.auradoc' },
-            { scheme: 'file', pattern: '**/aura/**/*.design' },
-            { scheme: 'file', pattern: '**/aura/**/*.svg' },
-            { scheme: 'file', pattern: '**/aura/**/*.tokens' },
-            // Aura meta files
-            { scheme: 'file', pattern: '**/aura/**/*.cmp-meta.xml' },
-            { scheme: 'file', pattern: '**/aura/**/*.app-meta.xml' },
-            { scheme: 'file', pattern: '**/aura/**/*.intf-meta.xml' },
-            { scheme: 'file', pattern: '**/aura/**/*.evt-meta.xml' },
-            { scheme: 'file', pattern: '**/aura/**/*.design-meta.xml' },
-            // Object patterns
-            { scheme: 'file', pattern: '**/*.object-meta.xml' },
+            // Single-file types and their content files
+            { scheme: 'file', pattern: '**/*.{cls,trigger,page,component,email}' },
+            // Every other metadata type in source format
+            { scheme: 'file', pattern: '**/*-meta.xml' },
+            // Bundles and static resources (any file inside them)
+            { scheme: 'file', pattern: '**/{lwc,aura,staticresources,documents}/**' },
         ],
         codeLensProvider,
     );
@@ -296,7 +275,7 @@ export async function refreshLastModifiedInfo(forceRefresh: boolean = false): Pr
         }
 
         // Step 1: Fetch fresh data from Salesforce
-        const info = await getFileLastModifiedInfo(filePath);
+        const result = await getFileLastModifiedInfo(filePath, forceRefresh);
         const connection = await SFUtils.getConnection();
         if (isStale()) {
             // The user moved on to another file/refresh while we were waiting
@@ -304,12 +283,15 @@ export async function refreshLastModifiedInfo(forceRefresh: boolean = false): Pr
         }
         const orgUsername = connection.getUsername() ?? '';
 
-        if (!info) {
-            lastModifiedStatusBar.text = `$(history) No metadata found for this file`;
-            lastModifiedStatusBar.tooltip = `Could not retrieve last modified information`;
+        if ('reason' in result) {
+            lastModifiedStatusBar.text = `$(history) No last modified info`;
+            lastModifiedStatusBar.tooltip = `${result.reason}\nOrg: ${orgUsername}\nClick to refresh`;
             lastModifiedStatusBar.show();
+            // Do not keep showing details of an item that is gone
+            codeLensProvider.forget(editor.document.uri);
             return;
         }
+        const { info } = result;
 
         // Step 2: Check if it was modified by someone else
         await checkForExternalModifications(metadataInfo.type, metadataInfo.apiName, {
@@ -347,8 +329,14 @@ export async function refreshLastModifiedInfo(forceRefresh: boolean = false): Pr
             'LastModifiedDetailsCommands.refreshLastModifiedInfo',
             error,
         );
+        const message = error instanceof Error ? error.message : String(error);
+        const notAllowed = /INSUFFICIENT_ACCESS|insufficient access|not have the proper permissions/i.test(message);
         lastModifiedStatusBar.text = `$(history) Error querying metadata`;
-        lastModifiedStatusBar.tooltip = `Error: ${error instanceof Error ? error.message : String(error)}\nClick to try again`;
+        lastModifiedStatusBar.tooltip = notAllowed
+            ? 'Your user is not allowed to read this from the org. It needs the "Modify Metadata Through Metadata API Functions" or "Modify All Data" permission.\nClick to try again'
+            : `Error: ${message}\nClick to try again`;
+        // Old details must not stay next to an error
+        codeLensProvider.forget(editor.document.uri);
         lastModifiedStatusBar.show();
     }
 }
@@ -441,7 +429,9 @@ class LastModifiedCodeLensProvider implements vscode.CodeLensProvider {
 
     /** Forget the cached info of a closed document */
     public forget(documentUri: vscode.Uri): void {
-        this._pendingRefresh.delete(documentUri.toString());
+        if (this._pendingRefresh.delete(documentUri.toString())) {
+            this._onDidChangeCodeLenses.fire();
+        }
     }
 
     /** Forget all cached info (e.g. after the org changed) */
