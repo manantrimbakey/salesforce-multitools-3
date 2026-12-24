@@ -26,3 +26,4 @@
 - A `worker_threads` worker inherits the host's `process.execArgv`; under F5 that holds `--inspect-brk`, so it waits for a debugger and never answers. Pass `execArgv: []`, give it a timeout, and test with `--inspect-brk-extensions`.
 - Benchmark the wrapper too: a per-byte JavaScript loop around a WASM call cost more than the call (190 ms on 20 MB) and led to the wrong advice. Use `Buffer.indexOf`.
 - Closing the only tab of a column removes the column: hold it with a blank webview tab while reopening, and check layout changes with a second column open.
+- Never push something made again and again (a panel per open) into `context.subscriptions`: it keeps every old one. Push one disposable for the current one, and measure memory over repeated open/close.

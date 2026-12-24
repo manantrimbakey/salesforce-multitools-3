@@ -6,15 +6,24 @@ import * as fs from 'fs';
 import { parentPort, workerData } from 'worker_threads';
 import { prepareRewrite, RewriteMode } from './apexLogRewrite';
 import { buildStackIndex } from './apexLogStack';
-import { CompiledWasm, wasmTransform } from './apexLogWasm';
+import { CompiledWasm, wasmStackIndex, wasmTransform } from './apexLogWasm';
 
 export type LogTask =
     | { task: 'rewrite'; filePath: string; mode: RewriteMode; wasm?: CompiledWasm }
-    | { task: 'stack'; filePath: string };
+    | { task: 'stack'; filePath: string; wasm?: CompiledWasm };
 
 async function run(job: LogTask): Promise<unknown> {
     if (job.task === 'stack') {
-        return buildStackIndex(await fs.promises.readFile(job.filePath));
+        const log = await fs.promises.readFile(job.filePath);
+        try {
+            const index = job.wasm && wasmStackIndex(job.wasm, log);
+            if (index) {
+                return index;
+            }
+        } catch {
+            // JavaScript takes over, like for the indent
+        }
+        return buildStackIndex(log);
     }
     const { filePath, mode, wasm } = job;
     // Without a module the JavaScript formatter is used

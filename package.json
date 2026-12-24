@@ -169,7 +169,7 @@
                         "JavaScript: the same result, without WebAssembly."
                     ],
                     "default": "wasm",
-                    "description": "How Apex debug logs are indented and unindented. Both give the same result."
+                    "description": "How Apex debug logs are indented, unindented and read for the Apex Stack Trace panel. Both give the same result."
                 },
                 "salesforceMultitools-3.lastModifiedAutoRefreshInterval": {
                     "type": "number",

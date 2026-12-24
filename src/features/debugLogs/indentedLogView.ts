@@ -9,6 +9,8 @@ import { Logger } from '../../utils/logger';
 
 const LANGUAGE = 'apexlog';
 const HEAD_LINES = 20;
+/** The indent note goes below the header line of the log. */
+const NOTE_LINE = 1;
 /** Enough to reach the first nested line, past the source that anonymous Apex logs start with. */
 const INDENT_CHECK_LINES = 5000;
 const INDENTED_CONTEXT = 'salesforceMultitools.logIndented';
@@ -86,7 +88,7 @@ const queues = new Map<string, Promise<unknown>>();
 /** Compiled on first use and kept for the session, so each new thread gets it ready made. */
 let compiled: CompiledWasm | undefined;
 
-function indentModule(): CompiledWasm | undefined {
+export function indentModule(): CompiledWasm | undefined {
     if (vscode.workspace.getConfiguration('salesforceMultitools-3').get('indentMethod', 'wasm') !== 'wasm') {
         return undefined;
     }
@@ -98,6 +100,22 @@ function indentModule(): CompiledWasm | undefined {
     return compiled;
 }
 
+/** A log was indented or unindented: which lines moved, between which versions of the file. */
+export interface Rewritten {
+    filePath: string;
+    before: string;
+    after: string;
+    /** Line the note was added at or taken from, and 1, -1 or 0. */
+    noteLine: number;
+    moved: number;
+}
+
+const rewritten = new vscode.EventEmitter<Rewritten>();
+export const onDidRewriteLog = rewritten.event;
+
+/** Changes with every write of the file. */
+export const fileVersion = ({ mtimeMs, size }: fs.Stats) => `${mtimeMs}:${size}`;
+
 /**
  * Write the changed log in a worker thread, swap it in and reload the editor.
  * @returns whether the file is now indented
@@ -108,7 +126,8 @@ function rewrite(document: vscode.TextDocument, mode: RewriteMode): Promise<bool
         const filePath = document.uri.fsPath;
         const name = path.basename(filePath);
         const started = Date.now();
-        const sizeBefore = (await fs.promises.stat(filePath)).size;
+        const before = await fs.promises.stat(filePath);
+        const sizeBefore = before.size;
         Logger.info(`${name}: ${mode}ing (${megabytes(sizeBefore)})`, SOURCE);
 
         const wasm = indentModule();
@@ -137,8 +156,15 @@ function rewrite(document: vscode.TextDocument, mode: RewriteMode): Promise<bool
                 Logger.warn(`${name}: not ${mode}ed, it was edited meanwhile`, SOURCE);
                 return !indented;
             }
+            // Written by someone else meanwhile: what is known about the old file does not hold for the new one
+            const untouched = fileVersion(await fs.promises.stat(filePath)) === fileVersion(before);
             await fs.promises.rename(tempPath, filePath);
-            sizeAfter = (await fs.promises.stat(filePath)).size;
+            const after = await fs.promises.stat(filePath);
+            sizeAfter = after.size;
+            if (untouched) {
+                const versions = { before: fileVersion(before), after: fileVersion(after) };
+                rewritten.fire({ filePath, ...versions, noteLine: NOTE_LINE, moved });
+            }
         } finally {
             await fs.promises.rm(tempPath, { force: true }).catch(() => undefined);
         }

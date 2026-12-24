@@ -31,7 +31,7 @@ space of indent per code unit, method, query and DML block, so blocks fold, and 
 - Blocks fold in the editor. VS Code keeps only 5,000 foldable blocks in a file by default, too few for a large log,
   so the extension raises that for Apex logs (`editor.foldingMaximumRegions`). VS Code still limits highlighting and
   folding above 20 MB or 300,000 lines.
-- Indenting runs in a worker thread. Setting `salesforceMultitools-3.indentMethod` picks the engine: `wasm` (default;
+- Indenting, and reading the log for the stack trace panel, run in a worker thread. Setting `salesforceMultitools-3.indentMethod` picks the engine: `wasm` (default;
   `wasm/indent.c`, built with `scripts/dev/build-wasm.sh`, the built file is committed) or `javascript`
   (`apexLogFormatter.ts`, also used if WASM cannot be loaded). Change both together: `apexLogWasm.test.ts` compares
   them. Every build checks that the
@@ -52,7 +52,7 @@ The divider below the call stack drags to give it more or less height. Below it 
   cursor are dimmed). Errors and debug statements start on **All**, the others on **To line**.
 - **Repeated queries**: the same query run more than once up to the cursor, usually a query inside a loop.
 - **SOQL queries** (with rows returned) and **DML statements**. Needs Database `INFO` or higher.
-- **Debug statements**, with a search over the whole message (500 listed at most). Click one
+- **Debug statements**, all of them (the list scrolls), with a search over the whole message. Click one
   to jump to it.
 - **Governor limits** that were used: the total from the log's limit summary and, with Apex Profiling `FINE` or higher,
   the count at the cursor line. Savepoints and rollbacks count as DML statements, so that number can exceed the list.

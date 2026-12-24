@@ -3,10 +3,11 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { isApexLog } from '../../services/apexLogFormatter';
-import { buildStackIndex, StackIndex } from '../../services/apexLogStack';
+import { buildStackIndex, countUntil, shiftIndex, StackIndex } from '../../services/apexLogStack';
 import {
     buildView,
-    debugStatements,
+    debugLines,
+    debugRows,
     DEFAULT_SCOPES,
     LogView,
     SCOPED_SECTIONS,
@@ -14,6 +15,7 @@ import {
     SourceTarget,
     sourceTarget,
 } from '../../services/apexLogView';
+import { fileVersion, indentModule, onDidRewriteLog, Rewritten } from './indentedLogView';
 import { runLogWorker } from '../../services/apexLogWorkerClient';
 import { Logger } from '../../utils/logger';
 import { stackPage } from './logStackPage';
@@ -21,6 +23,8 @@ import { stackPage } from './logStackPage';
 const SOURCE = 'ApexLogStack';
 const WORKER_TIMEOUT_MS = 10000;
 const DEBOUNCE_MS = 80;
+/** As many as the page asks for at once. */
+const ROWS_PER_PAGE = 200;
 const MAX_SEARCH = 200;
 
 interface Message {
@@ -29,6 +33,8 @@ interface Message {
     text?: unknown;
     section?: unknown;
     wholeLog?: unknown;
+    from?: unknown;
+    version?: unknown;
 }
 
 /** What the panel shows: the path, or why there is none. */
@@ -51,6 +57,8 @@ class LogStackPanel implements vscode.Disposable {
     private scopes: Scopes = { ...DEFAULT_SCOPES };
     /** File version and search the page's debug list was made for: it does not change with the cursor. */
     private debugsShown: string | undefined;
+    /** Lines of the debug list. The page only asks for the rows it shows; `version` tells a new list from an old one. */
+    private debugs: { version: number; index: StackIndex; lines: Int32Array } | undefined;
     private cached: { key: string; index: Promise<StackIndex> } | undefined;
     /** Only the answer for the latest cursor position is shown. */
     private latest = 0;
@@ -79,6 +87,7 @@ class LogStackPanel implements vscode.Disposable {
                     this.schedule();
                 }
             }),
+            onDidRewriteLog((change) => this.carryOver(change)),
             // Also covers a log reopened after indenting. Focus on the panel itself keeps the last log
             vscode.window.onDidChangeActiveTextEditor((editor) => {
                 if (editor && isLog(editor.document)) {
@@ -137,11 +146,15 @@ class LogStackPanel implements vscode.Disposable {
         const data = buildView(document, index, cursor, this.scopes);
         // Of the whole log the list is the same wherever the cursor is
         const until = this.scopes.debugs ? undefined : cursor;
-        const shown = `${this.cached?.key}|${this.search}|${until}`;
+        const shown = `${this.cached?.key}|${this.search}|${until === undefined ? '' : countUntil(index.debugs, until)}`;
         if (request === this.latest && shown !== this.debugsShown) {
             this.debugsShown = shown;
-            const list = debugStatements(document, index, this.search, until);
-            await this.panel.webview.postMessage({ type: 'debugs', list });
+            const lines = debugLines(document, index, this.search, until);
+            this.debugs = { version: (this.debugs?.version ?? 0) + 1, index, lines };
+            const { version } = this.debugs;
+            // A list that stops at the cursor is read from its end
+            const atEnd = until !== undefined;
+            await this.panel.webview.postMessage({ type: 'debugs', version, total: lines.length, atEnd });
         }
         const note = data.frames.length
             ? levelHint(document.lineAt(0).text)
@@ -149,17 +162,31 @@ class LogStackPanel implements vscode.Disposable {
         return { file, at: cursor + 1, data, note };
     }
 
+    /** Indenting only moves lines, so the index of the old version serves the new one: no need to read the log again. */
+    private carryOver({ filePath, before, after, noteLine, moved }: Rewritten): void {
+        if (this.cached?.key !== `${filePath}:${before}`) {
+            return;
+        }
+        const index = this.cached.index.then((built) => shiftIndex(built, noteLine, moved));
+        this.cached = { key: `${filePath}:${after}`, index };
+        index.catch(() => (this.cached = undefined));
+        Logger.debug(`${path.basename(filePath)}: index kept, lines moved by ${moved}`, SOURCE);
+    }
+
     /** Built once for each version of the file, on a worker thread so a large log does not block VS Code. */
     private async index(filePath: string, request: number): Promise<StackIndex> {
-        const { mtimeMs, size } = await fs.promises.stat(filePath);
-        const key = `${filePath}:${mtimeMs}:${size}`;
+        const key = `${filePath}:${fileVersion(await fs.promises.stat(filePath))}`;
         if (this.cached?.key !== key) {
             if (request === this.latest) {
                 await this.panel.webview.postMessage({ type: 'show', note: 'Reading the log…' });
             }
             const started = Date.now();
             const script = path.join(__dirname, 'apexLogWorker.js');
-            const index = runLogWorker<StackIndex>(script, { task: 'stack', filePath }, WORKER_TIMEOUT_MS)
+            const index = runLogWorker<StackIndex>(
+                script,
+                { task: 'stack', filePath, wasm: indentModule() },
+                WORKER_TIMEOUT_MS,
+            )
                 .catch(async (error) => {
                     Logger.warn(`Background thread failed, using the main one: ${String(error)}`, SOURCE);
                     return buildStackIndex(await fs.promises.readFile(filePath));
@@ -175,7 +202,24 @@ class LogStackPanel implements vscode.Disposable {
         return this.cached.index;
     }
 
-    private async receive({ type, line, text, section, wholeLog }: Message): Promise<void> {
+    /** A page of the debug list, for the version of it the page knows. */
+    private async sendRows(from: unknown, version: unknown): Promise<void> {
+        const document = this.editor?.document;
+        const list = this.debugs;
+        if (!document || !list || version !== list.version || typeof from !== 'number') {
+            return;
+        }
+        if (Number.isInteger(from) && from >= 0 && from < list.lines.length) {
+            const items = debugRows(document, list.index, list.lines, from, ROWS_PER_PAGE);
+            await this.panel.webview.postMessage({ type: 'rows', version, from, items });
+        }
+    }
+
+    private async receive({ type, line, text, section, wholeLog, from, version }: Message): Promise<void> {
+        if (type === 'rows') {
+            await this.sendRows(from, version);
+            return;
+        }
         if (type === 'scope') {
             const known = SCOPED_SECTIONS.find((name) => name === section);
             if (known) {
@@ -287,7 +331,6 @@ export function registerLogStackPanel(context: vscode.ExtensionContext): void {
             current = undefined;
             dismissed = true;
         });
-        context.subscriptions.push(current);
         current.follow(editor);
     };
 
@@ -310,6 +353,8 @@ export function registerLogStackPanel(context: vscode.ExtensionContext): void {
     };
 
     context.subscriptions.push(
+        // Not each panel as it opens: the list would keep every closed one, with its index, until VS Code quits
+        { dispose: () => current?.dispose() },
         vscode.window.onDidChangeActiveTextEditor(openWithLog),
         vscode.commands.registerCommand('salesforce-multitools-3.showApexStack', () => {
             const editor = vscode.window.activeTextEditor;

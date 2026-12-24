@@ -63,6 +63,10 @@ const STYLE = `
         border-color: var(--vscode-button-background); color: var(--vscode-button-foreground); }
     .bad .count.none { background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
     .later { opacity: 0.55; }
+    /* The debug list only holds the rows on screen: each is one row high, placed by its position */
+    #debugs .rows { max-height: 45vh; overflow: auto; }
+    .spacer { position: relative; overflow: hidden; }
+    .spacer > .row { position: absolute; left: 0; right: 0; height: 24px; }
     [hidden] { display: none !important; }
 `;
 
@@ -158,9 +162,82 @@ const SCRIPT = `
             element('span', 'where', atLine + limit.used + ' of ' + limit.allowed), bar);
         return row;
     };
+    // The debug list can hold every line of a large log, so rows are only made for what is scrolled into view, and
+    // their content is asked for one page at a time
+    const ROW = 24;
+    const PAGE = 200;
+    const debugBox = byId('debugs').querySelector('.rows');
+    const spacer = element('div', 'spacer');
+    debugBox.append(spacer);
+    let debugs = { version: 0, total: 0 };
+    let cursorLine = 0;
+    const pages = new Map();
+    const made = new Map();
+    const dim = (row) => row.classList.toggle('later', Number(row.dataset.line) > cursorLine);
+    const draw = () => {
+        if (!debugBox.clientHeight) return;
+        const first = Math.max(0, Math.floor(debugBox.scrollTop / ROW) - 10);
+        const last = Math.min(debugs.total, first + Math.ceil(debugBox.clientHeight / ROW) + 20);
+        for (const [at, row] of made) {
+            if (at < first || at >= last) {
+                row.remove();
+                made.delete(at);
+            }
+        }
+        // Rows that stay are not moved, so the one with the focus keeps it
+        let before = spacer.firstChild;
+        for (let at = first; at < last; at++) {
+            if (made.has(at)) {
+                before = made.get(at).nextSibling;
+                continue;
+            }
+            const from = at - (at % PAGE);
+            const page = pages.get(from);
+            if (!page) {
+                if (page === undefined) {
+                    pages.set(from, null);
+                    vscode.postMessage({ type: 'rows', from, version: debugs.version });
+                }
+                continue;
+            }
+            const frame = page[at - from];
+            if (!frame) continue;
+            const row = rowFor(frame, [element('span', 'number', at + 1)]);
+            row.style.top = at * ROW + 'px';
+            row.dataset.line = frame.line;
+            dim(row);
+            spacer.insertBefore(row, before);
+            made.set(at, row);
+        }
+    };
+    const showDebugs = (message) => {
+        debugs = message;
+        pages.clear();
+        made.clear();
+        spacer.replaceChildren();
+        spacer.style.height = message.total * ROW + 'px';
+        const count = byId('debugs').querySelector('.count');
+        count.textContent = message.total;
+        count.classList.toggle('none', !message.total);
+        debugBox.scrollTop = message.atEnd ? message.total * ROW : 0;
+        draw();
+    };
+    debugBox.addEventListener('scroll', draw);
+    byId('debugs').addEventListener('toggle', () => {
+        if (debugs.atEnd) debugBox.scrollTop = debugs.total * ROW;
+        draw();
+    });
     window.addEventListener('message', ({ data: message }) => {
         if (message.type === 'debugs') {
-            statements('debugs', message.list);
+            showDebugs(message);
+            return;
+        }
+        if (message.type === 'rows') {
+            if (message.version !== debugs.version) return;
+            // Far away pages are dropped, and asked for again when scrolled back to
+            if (pages.size > 20) pages.clear();
+            pages.set(message.from, message.items);
+            draw();
             return;
         }
         if (message.type !== 'show') return;
@@ -175,7 +252,8 @@ const SCRIPT = `
         if (frames.length) frames[frames.length - 1].classList.add('current');
         byId('tree').replaceChildren(...frames);
         // In a whole log list, what runs after the cursor line is dimmed
-        const cursorLine = message.at - 1;
+        cursorLine = message.at - 1;
+        made.forEach(dim);
         statements('errors', view.errors, undefined, cursorLine);
         fill('repeated', view.repeated.length, view.repeated.map(repeatRow));
         statements('soql', view.soql, (frame) => frame.rows === undefined ? '' : frame.rows + ' rows', cursorLine);

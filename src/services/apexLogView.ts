@@ -17,7 +17,7 @@ export interface Row extends Frame {
 }
 
 export interface Statements {
-    /** How many there are (matching the search, for debug statements). */
+    /** How many there are. */
     total: number;
     /** Only some of them when there are many. */
     items: Row[];
@@ -61,7 +61,7 @@ export type Section = (typeof SCOPED_SECTIONS)[number];
 export type Scopes = Record<Section, boolean>;
 export const DEFAULT_SCOPES: Scopes = { errors: true, repeated: false, soql: false, dml: false, debugs: true };
 /** For lists of the whole log, which one browses: more of them are listed. */
-export const DEBUGS_LISTED = 500;
+export const WHOLE_LOG_LISTED = 500;
 const REPEATS_LISTED = 20;
 /** How far above the cursor to look for the event line a multi-line message belongs to. */
 const MESSAGE_LINES = 2000;
@@ -92,7 +92,7 @@ function queryRows(log: LogText, index: StackIndex, at: number): number | undefi
 function listOf(log: LogText, index: StackIndex, lines: Int32Array, cursor: number, wholeLog: boolean): Statements {
     const total = wholeLog ? lines.length : countUntil(lines, cursor);
     const skipped = wholeLog ? 0 : Math.max(0, total - LISTED);
-    const listed = wholeLog ? DEBUGS_LISTED : LISTED;
+    const listed = wholeLog ? WHOLE_LOG_LISTED : LISTED;
     return { total, skipped, items: rowsAt(log, index, lines.subarray(skipped, Math.min(total, skipped + listed))) };
 }
 
@@ -127,51 +127,95 @@ export function buildView(log: LogText, index: StackIndex, cursor: number, scope
     };
 }
 
-/**
- * The debug statements of the whole log, or up to `cursor` when given, or those of them whose message holds the
- * searched text, whatever its letter case. At most `DEBUGS_LISTED` are returned: a search narrows them down.
- */
-export function debugStatements(log: LogText, index: StackIndex, search = '', cursor?: number): Statements {
-    const wanted = search.toLowerCase();
-    const lines = cursor === undefined ? index.debugs : index.debugs.subarray(0, countUntil(index.debugs, cursor));
-    const found = !wanted
-        ? lines
-        : lines.filter((line) => {
-              let message = textAt(log, line).split('|').slice(4).join('|');
-              for (let next = line + 1; next < Math.min(line + SEARCHED_LINES, log.lineCount); next++) {
-                  const text = textAt(log, next);
-                  if (EVENT_LINE.test(text)) {
-                      break;
-                  }
-                  message += `\n${text}`;
-              }
-              return message.toLowerCase().includes(wanted);
-          });
-    const skipped = cursor === undefined ? 0 : Math.max(0, found.length - DEBUGS_LISTED);
-    const items = rowsAt(log, index, found.subarray(skipped, skipped + DEBUGS_LISTED));
-    return { total: found.length, skipped, items };
+/** What is read from a log once, on first use: an index is built anew for every version of the file. */
+const prepared = new WeakMap<StackIndex, { messages?: string[]; queries?: Query[] }>();
+
+function preparedFor(index: StackIndex) {
+    const found = prepared.get(index) ?? {};
+    prepared.set(index, found);
+    return found;
 }
 
-/** Queries run more than once up to a line, most often first: the sign of a query inside a loop. */
-function repeatedQueries(log: LogText, index: StackIndex, cursor: number): Repeat[] {
-    const queries = new Map<string, Repeat>();
-    const total = countUntil(index.soql, cursor);
-    for (let at = 0; at < total; at++) {
+/** The message of a debug statement, all its lines, in lower case. */
+function messageAt(log: LogText, line: number): string {
+    let message = textAt(log, line).split('|').slice(4).join('|');
+    for (let next = line + 1; next < Math.min(line + SEARCHED_LINES, log.lineCount); next++) {
+        const text = textAt(log, next);
+        if (EVENT_LINE.test(text)) {
+            break;
+        }
+        message += `\n${text}`;
+    }
+    return message.toLowerCase();
+}
+
+/**
+ * Lines of the debug statements of the whole log, or up to `cursor` when given, or of those of them whose message holds
+ * the searched text, whatever its letter case.
+ */
+export function debugLines(log: LogText, index: StackIndex, search = '', cursor?: number): Int32Array {
+    const wanted = search.toLowerCase();
+    const count = cursor === undefined ? index.debugs.length : countUntil(index.debugs, cursor);
+    const lines = index.debugs.subarray(0, count);
+    if (!wanted) {
+        return lines;
+    }
+    const cache = preparedFor(index);
+    const messages = (cache.messages ??= Array.from(index.debugs, (line) => messageAt(log, line)));
+    return lines.filter((_, at) => messages[at].includes(wanted));
+}
+
+/** Rows for a part of a long list, such as the part of `debugLines` that is on screen. */
+export function debugRows(log: LogText, index: StackIndex, lines: Int32Array, from: number, count: number): Row[] {
+    return rowsAt(log, index, lines.subarray(from, from + count));
+}
+
+/** One query text and its runs: their positions in `index.soql`, and the rows returned up to each of them. */
+interface Query {
+    query: string;
+    runs: number[];
+    rows: number[];
+}
+
+/** The queries that run more than once somewhere in the log. */
+function repeatedInLog(log: LogText, index: StackIndex): Query[] {
+    const queries = new Map<string, Query>();
+    for (let at = 0; at < index.soql.length; at++) {
         const line = index.soql[at];
         const query = describeLine(textAt(log, line), line)?.label;
         if (query === undefined) {
             continue;
         }
-        const repeat = queries.get(query) ?? { query, times: 0, rows: 0, line };
-        repeat.times++;
-        repeat.rows += queryRows(log, index, at) ?? 0;
-        repeat.line = line;
-        queries.set(query, repeat);
+        const found = queries.get(query) ?? { query, runs: [], rows: [] };
+        found.rows.push((found.rows[found.rows.length - 1] ?? 0) + (queryRows(log, index, at) ?? 0));
+        found.runs.push(at);
+        queries.set(query, found);
     }
-    return [...queries.values()]
-        .filter((repeat) => repeat.times > 1)
-        .sort((a, b) => b.times - a.times)
-        .slice(0, REPEATS_LISTED);
+    return [...queries.values()].filter((found) => found.runs.length > 1);
+}
+
+/** Queries run more than once up to a line, most often first: the sign of a query inside a loop. */
+function repeatedQueries(log: LogText, index: StackIndex, cursor: number): Repeat[] {
+    const cache = preparedFor(index);
+    const total = countUntil(index.soql, cursor);
+    const repeats: Repeat[] = [];
+    for (const { query, runs, rows } of (cache.queries ??= repeatedInLog(log, index))) {
+        // How many of the runs are among the first `total` queries of the log
+        let times = 0;
+        let high = runs.length;
+        while (times < high) {
+            const middle = (times + high) >> 1;
+            if (runs[middle] < total) {
+                times = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        if (times > 1) {
+            repeats.push({ query, times, rows: rows[times - 1], line: index.soql[runs[times - 1]] });
+        }
+    }
+    return repeats.sort((a, b) => b.times - a.times).slice(0, REPEATS_LISTED);
 }
 
 /** Names of the running counts, as the summary at the end of a transaction words them. */

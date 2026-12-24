@@ -1,6 +1,6 @@
 import * as assert from 'assert';
-import { indentApexLog } from '../services/apexLogFormatter';
-import { buildStackIndex, countUntil, describeLine, stackAt } from '../services/apexLogStack';
+import { addIndentNote, indentApexLog, indentBytes } from '../services/apexLogFormatter';
+import { buildStackIndex, shiftIndex, countUntil, describeLine, stackAt } from '../services/apexLogStack';
 
 const at = (event: string) => `10:00:00.0 (1)|${event}`;
 const LOG = [
@@ -97,5 +97,42 @@ suite('apexLogStack', () => {
         assert.strictEqual(describeLine(LOG[3], 3)?.label, 'Outer.run()');
         assert.strictEqual(describeLine(LOG[5], 5)?.label, 'first');
         assert.strictEqual(describeLine(LOG[6], 6), undefined);
+    });
+
+    test('moves with the note that indenting adds and unindenting removes, like a new index', () => {
+        let seed = 5;
+        const random = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+        const events = [
+            'CODE_UNIT_STARTED',
+            'CODE_UNIT_FINISHED',
+            'METHOD_ENTRY',
+            'METHOD_EXIT',
+            'SOQL_EXECUTE_BEGIN',
+            'SOQL_EXECUTE_END',
+            'DML_BEGIN',
+            'DML_END',
+            'USER_DEBUG',
+            'EXCEPTION_THROWN',
+            'LIMIT_USAGE',
+            'LIMIT_USAGE_FOR_NS',
+        ];
+        for (let run = 0; run < 2000; run++) {
+            const lines = Array.from({ length: random(50) }, () =>
+                random(8)
+                    ? `10:00:00.0 (${random(999)})|${events[random(events.length)]}|[1]|n${random(3)}`
+                    : ['', 'text | here', 'a\rb'][random(3)],
+            );
+            const newline = random(2) ? '\n' : '\r\n';
+            const raw = Buffer.from(
+                ['62.0 APEX_CODE,FINE;DB,INFO', ...lines].join(newline) + (random(2) ? newline : ''),
+            );
+            const indented = addIndentNote(indentBytes(raw));
+            assert.deepStrictEqual(shiftIndex(buildStackIndex(raw), 1, 1), buildStackIndex(indented), `indent ${run}`);
+            assert.deepStrictEqual(
+                shiftIndex(buildStackIndex(indented), 1, -1),
+                buildStackIndex(raw),
+                `unindent ${run}`,
+            );
+        }
     });
 });

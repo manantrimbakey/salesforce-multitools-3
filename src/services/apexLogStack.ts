@@ -106,6 +106,26 @@ export function buildStackIndex(log: Buffer): StackIndex {
     };
 }
 
+/**
+ * The index after a line without an event was added at `at` (`by` 1) or taken from there (`by` -1), as indenting and
+ * unindenting do with their note. Nothing else they change matters to it: blocks and events stay the same.
+ */
+export function shiftIndex(index: StackIndex, at: number, by: number): StackIndex {
+    const move = (lines: Int32Array) => lines.map((line) => (line >= at ? line + by : line));
+    return {
+        start: move(index.start),
+        end: move(index.end),
+        parent: index.parent,
+        soql: move(index.soql),
+        soqlEnd: move(index.soqlEnd),
+        dml: move(index.dml),
+        debugs: move(index.debugs),
+        errors: move(index.errors),
+        usage: move(index.usage),
+        limits: move(index.limits),
+    };
+}
+
 /** How many of the ordered line numbers are at or before `line`. */
 export function countUntil(lines: Int32Array, line: number): number {
     let low = 0;

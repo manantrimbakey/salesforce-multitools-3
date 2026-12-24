@@ -87,7 +87,8 @@ show the new version, so poll `vsce show` / the Open VSX API before calling it f
   Worker thread (`execArgv: []`, or it hangs under F5), WASM from `wasm/indent.c` with the same rules in
   `apexLogFormatter.ts`. Adds one note line, which Unindent removes. The tab is closed and reopened to refresh it; a blank webview tab holds the column if it was the only tab.
 - Apex stack trace panel (`logStackPanel.ts`, page in `logStackPage.ts`): the worker builds `apexLogStack.ts` typed
-  arrays once per file version, `apexLogView.ts` (pure) answers per cursor move. Log text is untrusted: `textContent` only.
+  arrays once per file version (WASM in `wasm/indent.c` or TypeScript, the same result), moves them when
+  the log is indented, and `apexLogView.ts` (pure) answers per cursor move. The debug list is virtual. Log text is untrusted: `textContent` only.
 - Webview: `client/src/components/{mainBody,componentFileSwitcher,debugLogFetcher}`, typed API in `client/src/api`.
 - Activates only when the workspace root has `sfdx-project.json`, `.sfdx/sfdx-config.json` or `.sf/config.json` (`src/utils/projectDetect.ts`).
   The `workspaceContains` activation events must include `sfdx-project.json`: `.sf` / `.sfdx` are hidden (`files.exclude`) and

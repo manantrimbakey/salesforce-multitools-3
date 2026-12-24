@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { buildStackIndex } from '../services/apexLogStack';
-import { buildView, debugStatements, DEFAULT_SCOPES, sourceTarget } from '../services/apexLogView';
+import { buildView, debugLines, debugRows, DEFAULT_SCOPES, sourceTarget } from '../services/apexLogView';
 
 const at = (event: string) => `10:00:00.0 (1)|${event}`;
 const LOG = [
@@ -47,14 +47,27 @@ suite('apexLogView', () => {
         assert.deepStrictEqual([soql.soql.total, soql.repeated.length, soql.errors.total], [2, 0, 1]);
         assert.strictEqual(scoped(0, { repeated: true }).repeated[0].times, 2);
         assert.strictEqual(scoped(0, { errors: false }).errors.total, 0);
-        assert.strictEqual(debugStatements(text(LOG), index(LOG), '', 10).total, 1);
+        assert.strictEqual(debugLines(text(LOG), index(LOG), '', 10).length, 1);
     });
 
     test('lists and searches every debug statement of the log, all lines of a message', () => {
-        const debugs = (search?: string) => debugStatements(text(LOG), index(LOG), search).items.map((row) => row.line);
+        const built = index(LOG);
+        const debugs = (search?: string) => [...debugLines(text(LOG), built, search)];
         assert.deepStrictEqual(debugs(), [9, 11]);
         assert.deepStrictEqual(debugs('NEEDLE'), [9]);
+        assert.deepStrictEqual(debugs('other'), [11]);
         assert.deepStrictEqual(debugs('debug'), []);
+        const rows = debugRows(text(LOG), built, debugLines(text(LOG), built), 1, 200);
+        assert.deepStrictEqual(
+            rows.map((row) => row.line),
+            [11],
+        );
+    });
+
+    test('counts repeated queries the same on every move of the cursor', () => {
+        const built = index(LOG);
+        const repeats = (cursor: number) => buildView(text(LOG), built, cursor).repeated.map((found) => found.times);
+        assert.deepStrictEqual([repeats(9), repeats(4), repeats(6), repeats(9)], [[2], [], [2], [2]]);
     });
 
     test('shows used limits, at the line and at the end', () => {
