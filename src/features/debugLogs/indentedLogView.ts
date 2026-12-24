@@ -1,27 +1,27 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { isApexLog, isIndented } from '../../services/apexLogFormatter';
+import { hasIndentNote, isApexLog, isIndented } from '../../services/apexLogFormatter';
 import { prepareRewrite, RewriteMode } from '../../services/apexLogRewrite';
+import { CompiledWasm, compileWasm } from '../../services/apexLogWasm';
+import { rewriteInWorker } from '../../services/apexLogWorkerClient';
 import { Logger } from '../../utils/logger';
 
 const LANGUAGE = 'apexlog';
 const HEAD_LINES = 20;
 /** Enough to reach the first nested line, past the source that anonymous Apex logs start with. */
 const INDENT_CHECK_LINES = 5000;
-/** Workspace state: files the user unindented, which opening them must not indent again. */
-const KEPT_RAW_KEY = 'apexLogsKeptRaw';
-const KEPT_RAW_LIMIT = 500;
 const INDENTED_CONTEXT = 'salesforceMultitools.logIndented';
 const SOURCE = 'ApexLogView';
+/** A 20 MB log takes well under a second, so a worker silent for this long is stuck. */
+const WORKER_TIMEOUT_MS = 5000;
 
 type Request = 'opened' | 'indent' | 'unindent';
 
 /**
- * Indents an opened Apex `.log` file in place and highlights it, or removes that indent again. Only leading spaces
- * change; VS Code reloads the editor from the rewritten file.
+ * `opened` only highlights the log: it is indented when the user asks for it, never by opening it.
  */
-async function updateLog(state: vscode.Memento, editor: vscode.TextEditor | undefined, request: Request) {
+async function updateLog(editor: vscode.TextEditor | undefined, request: Request) {
     const document = editor?.document;
     const askedFor = request !== 'opened';
     const isLog = document?.uri.scheme === 'file' && /\.log$/i.test(document.uri.path);
@@ -36,8 +36,7 @@ async function updateLog(state: vscode.Memento, editor: vscode.TextEditor | unde
         return;
     }
 
-    const filePath = document.uri.fsPath;
-    const name = path.basename(filePath);
+    const name = path.basename(document.uri.fsPath);
     if (askedFor) {
         Logger.info(`${name}: ${request} requested`, SOURCE);
     }
@@ -47,65 +46,81 @@ async function updateLog(state: vscode.Memento, editor: vscode.TextEditor | unde
         Logger.info(`${name}: left as it is, the indentDebugLogs setting is off`, SOURCE);
         return;
     }
-    const keptRaw = state.get<string[]>(KEPT_RAW_KEY, []);
-    const mode: RewriteMode | undefined =
-        request === 'unindent'
-            ? 'unindent'
-            : request === 'indent' || !keptRaw.includes(filePath)
-              ? 'indent'
-              : undefined;
 
     try {
         if (document.languageId !== LANGUAGE) {
             await vscode.languages.setTextDocumentLanguage(document, LANGUAGE);
             Logger.debug(`${name}: highlighting switched on`, SOURCE);
         }
-        let indented = isIndented(headText(document, INDENT_CHECK_LINES));
-        // Remember the choice made with the buttons, so opening the log again respects it
-        if (askedFor && !document.isDirty) {
-            const others = keptRaw.filter((kept) => kept !== filePath);
-            const next = request === 'unindent' ? [...others, filePath] : others;
-            await state.update(KEPT_RAW_KEY, next.slice(-KEPT_RAW_LIMIT));
-        }
-        if (!mode) {
-            Logger.info(`${name}: left unindented, as you chose earlier. "Indent Apex Log" indents it again`, SOURCE);
-        } else if (indented === (mode === 'indent')) {
-            Logger.debug(`${name}: already ${mode}ed, nothing to do`, SOURCE);
-        } else if (document.isDirty) {
-            // Never overwrite edits that are not saved yet
-            Logger.warn(`${name}: not ${mode}ed, it has unsaved changes`, SOURCE);
-            if (askedFor) {
+        let indented = showsIndented(document);
+        if (request !== 'opened') {
+            if (document.isDirty) {
+                // Never overwrite edits that are not saved yet
+                Logger.warn(`${name}: not ${request}ed, it has unsaved changes`, SOURCE);
                 vscode.window.showWarningMessage('Save or revert this log first: it has unsaved changes.');
+            } else {
+                indented = await rewrite(document, request);
             }
-        } else {
-            indented = await rewrite(document, mode);
         }
         await vscode.commands.executeCommand('setContext', INDENTED_CONTEXT, indented);
     } catch (error) {
         // The log stays readable as it is, so this is only worth a message when the user asked
-        Logger.warn(`${name}: could not be ${mode ?? 'indent'}ed: ${String(error)}`, SOURCE);
+        Logger.warn(`${name}: could not be ${askedFor ? `${request}ed` : 'highlighted'}: ${String(error)}`, SOURCE);
         if (askedFor) {
             vscode.window.showWarningMessage('This log could not be changed. It may be read-only or too large.');
         }
     }
 }
 
-/** Rewrites run one after the other, so a tab switch and a button press never work on the same file at once. */
-let queue: Promise<unknown> = Promise.resolve();
+function showsIndented(document: vscode.TextDocument): boolean {
+    const head = headText(document, INDENT_CHECK_LINES);
+    return hasIndentNote(head) || isIndented(head);
+}
 
 /**
- * Write the changed log, swap it in and reload the editor.
+ * Rewrites of one file run one after the other, so a tab switch and a button press never work on it at once.
+ * Different files each get their own thread and run in parallel.
+ */
+const queues = new Map<string, Promise<unknown>>();
+
+/** Compiled on first use and kept for the session, so each new thread gets it ready made. */
+let compiled: CompiledWasm | undefined;
+
+function indentModule(): CompiledWasm | undefined {
+    if (vscode.workspace.getConfiguration('salesforceMultitools-3').get('indentMethod', 'wasm') !== 'wasm') {
+        return undefined;
+    }
+    try {
+        compiled ??= compileWasm(fs.readFileSync(path.join(__dirname, 'apexlog.wasm')));
+    } catch (error) {
+        Logger.warn(`WASM could not be loaded, using JavaScript: ${String(error)}`, SOURCE);
+    }
+    return compiled;
+}
+
+/**
+ * Write the changed log in a worker thread, swap it in and reload the editor.
  * @returns whether the file is now indented
  */
 function rewrite(document: vscode.TextDocument, mode: RewriteMode): Promise<boolean> {
-    const run = queue.then(async () => {
+    const key = document.uri.fsPath;
+    const run = (queues.get(key) ?? Promise.resolve()).then(async () => {
         const filePath = document.uri.fsPath;
         const name = path.basename(filePath);
         const started = Date.now();
         const sizeBefore = (await fs.promises.stat(filePath)).size;
         Logger.info(`${name}: ${mode}ing (${megabytes(sizeBefore)})`, SOURCE);
 
-        const { tempPath, indented } = await prepareRewrite(filePath, mode);
+        const wasm = indentModule();
+        let thread = `background thread (${wasm ? 'WASM' : 'JavaScript'})`;
+        const script = path.join(__dirname, 'apexLogWorker.js');
+        const { tempPath, indented } = await rewriteInWorker(script, filePath, mode, WORKER_TIMEOUT_MS, wasm).catch(
+            (error) => {
+                Logger.warn(`${name}: background thread failed, using the main one: ${String(error)}`, SOURCE);
+                thread = 'main thread (JavaScript)';
+                return prepareRewrite(filePath, mode);
+            },
+        );
         if (!tempPath) {
             Logger.info(`${name}: nothing to change`, SOURCE);
             return indented;
@@ -114,6 +129,8 @@ function rewrite(document: vscode.TextDocument, mode: RewriteMode): Promise<bool
         let sizeAfter: number;
         // Read before the swap: VS Code may notice the new file on its own and move the cursor
         const position = viewPosition(document);
+        // The note is added or removed above, so the lines below it move by one
+        const moved = Number(mode === 'indent') - Number(hasIndentNote(headText(document, HEAD_LINES)));
         try {
             // Typed into while the file was being prepared: keep what the user has
             if (document.isDirty) {
@@ -125,41 +142,60 @@ function rewrite(document: vscode.TextDocument, mode: RewriteMode): Promise<bool
         } finally {
             await fs.promises.rm(tempPath, { force: true }).catch(() => undefined);
         }
-        await reload(document, position);
+        const how = await reload(document, position && shifted(position, moved), indented);
         Logger.info(
             `${name}: ${mode}ed, now ${megabytes(sizeAfter)}, in ${Date.now() - started} ms ` +
-                `(file ${prepared - started} ms, editor reload ${Date.now() - prepared} ms)`,
+                `(file ${prepared - started} ms on the ${thread}, editor ${how} ${Date.now() - prepared} ms)`,
             SOURCE,
         );
         return indented;
     });
-    queue = run.catch(() => undefined);
+    const settled = run
+        .catch(() => undefined)
+        .then(() => {
+            // Forget the file once nothing else is waiting for it
+            if (queues.get(key) === settled) {
+                queues.delete(key);
+            }
+        });
+    queues.set(key, settled);
     return run;
 }
 
-/** Files being reloaded: they are plain text for a moment, which must not look like a newly opened log. */
+/** Files being reloaded: their tab is reopened, which must not look like a newly opened log. */
 const reloading = new Set<string>();
 
 /**
- * Reload at once instead of waiting for VS Code to notice the change. Only the active editor can be reverted.
- *
- * The log is plain text while it reloads: with highlighting on, VS Code takes 40 s or more to reload some large logs
- * (those just under its 20 MB / 300,000 line limits); as plain text it takes about a second.
- * Every indented line counts as changed, which would leave the cursor at the end, so it is put back.
+ * Show the rewritten file at once, instead of waiting for VS Code to notice the change. Only the active editor can be
+ * handled. Its tab is closed and opened again, so VS Code does not compare every changed line with the old text; where
+ * that is not possible, the editor is reverted. Every line changes, so the cursor is put back afterwards.
+ * @returns what was done, for the log
  */
-async function reload(document: vscode.TextDocument, position: ViewPosition | undefined): Promise<void> {
+async function reload(
+    document: vscode.TextDocument,
+    position: ViewPosition | undefined,
+    indented: boolean,
+): Promise<string> {
     const key = document.uri.toString();
     if (vscode.window.activeTextEditor?.document !== document || document.isDirty) {
         Logger.debug(`${path.basename(document.uri.fsPath)}: not in front, VS Code reloads it itself`, SOURCE);
-        return;
+        return 'left to VS Code';
     }
+    let how = 'reopen';
     reloading.add(key);
     try {
-        const plain = await vscode.languages.setTextDocumentLanguage(document, 'plaintext');
-        try {
-            await vscode.commands.executeCommand('workbench.action.files.revert');
-        } finally {
-            await vscode.languages.setTextDocumentLanguage(plain, LANGUAGE);
+        const reopened = await reopenTab(document.uri);
+        // VS Code can keep a closed document for a while (e.g. another extension holds it) and show the old text
+        const current = vscode.window.activeTextEditor?.document;
+        if (current?.uri.toString() === key) {
+            if (!reopened || showsIndented(current) !== indented) {
+                how = 'reload';
+                await revert(current);
+            }
+            const shown = vscode.window.activeTextEditor?.document;
+            if (shown && shown.languageId !== LANGUAGE) {
+                await vscode.languages.setTextDocumentLanguage(shown, LANGUAGE);
+            }
         }
     } finally {
         reloading.delete(key);
@@ -167,11 +203,49 @@ async function reload(document: vscode.TextDocument, position: ViewPosition | un
     const editor = vscode.window.activeTextEditor;
     if (position && editor?.document.uri.toString() === key) {
         editor.selection = position.selection;
-        // Indenting keeps every line, so the same line numbers show the same text
         editor.revealRange(
             new vscode.Range(position.topLine, 0, position.topLine, 0),
             vscode.TextEditorRevealType.AtTop,
         );
+    }
+    return how;
+}
+
+/**
+ * Close the active tab and open the file again in the same place.
+ * @returns false when the active tab is not a plain editor of this file (e.g. a diff, which closing would lose)
+ */
+async function reopenTab(uri: vscode.Uri): Promise<boolean> {
+    const group = vscode.window.tabGroups.activeTabGroup;
+    const tab = group.activeTab;
+    if (!(tab?.input instanceof vscode.TabInputText) || tab.input.uri.toString() !== uri.toString()) {
+        return false;
+    }
+    const index = group.tabs.indexOf(tab);
+    const { viewColumn } = group;
+    const { isPreview: preview, isPinned } = tab;
+    if (!(await vscode.window.tabGroups.close(tab, true))) {
+        return false;
+    }
+    // Not openTextDocument: a document opened by an extension stays alive after its tab is closed
+    await vscode.commands.executeCommand('vscode.open', uri, { viewColumn, preview });
+    if (isPinned) {
+        await vscode.commands.executeCommand('workbench.action.pinEditor');
+    }
+    await vscode.commands.executeCommand('moveActiveEditor', { to: 'position', by: 'tab', value: index + 1 });
+    return true;
+}
+
+/**
+ * Reload in place. The log is plain text while it does: with highlighting on, VS Code takes 40 s or more to reload
+ * some large logs (those just under its 20 MB / 300,000 line limits); as plain text it takes about a second.
+ */
+async function revert(document: vscode.TextDocument): Promise<void> {
+    const plain = await vscode.languages.setTextDocumentLanguage(document, 'plaintext');
+    try {
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+    } finally {
+        await vscode.languages.setTextDocumentLanguage(plain, LANGUAGE);
     }
 }
 
@@ -188,6 +262,16 @@ function viewPosition(document: vscode.TextDocument): ViewPosition | undefined {
     return { selection: editor.selection, topLine: editor.visibleRanges[0]?.start.line ?? 0 };
 }
 
+/** The same place in the text after `by` lines were added near the top. */
+function shifted({ selection, topLine }: ViewPosition, by: number): ViewPosition {
+    const line = (at: number) => (at > 0 ? Math.max(0, at + by) : at);
+    const point = (at: vscode.Position) => new vscode.Position(line(at.line), at.character);
+    return {
+        selection: new vscode.Selection(point(selection.anchor), point(selection.active)),
+        topLine: line(topLine),
+    };
+}
+
 function megabytes(bytes: number): string {
     return `${(bytes / 1e6).toFixed(1)} MB`;
 }
@@ -201,24 +285,12 @@ function isApexDocument(document: vscode.TextDocument): boolean {
 }
 
 export function registerIndentedLogView(context: vscode.ExtensionContext): void {
-    /** Files being handled because they were opened: switching the language fires the same event again. */
-    const opening = new Set<string>();
     const update = async (request: Request) => {
         const editor = vscode.window.activeTextEditor;
-        const key = request === 'opened' ? editor?.document.uri.toString() : undefined;
-        if (key !== undefined && (opening.has(key) || reloading.has(key))) {
+        if (request === 'opened' && editor && reloading.has(editor.document.uri.toString())) {
             return;
         }
-        if (key !== undefined) {
-            opening.add(key);
-        }
-        try {
-            await updateLog(context.workspaceState, editor, request);
-        } finally {
-            if (key !== undefined) {
-                opening.delete(key);
-            }
-        }
+        await updateLog(editor, request);
     };
     context.subscriptions.push(
         vscode.window.onDidChangeActiveTextEditor(() => void update('opened')),

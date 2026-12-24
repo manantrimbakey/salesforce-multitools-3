@@ -109,6 +109,48 @@ export function isIndentedBytes(log: Buffer): boolean {
     return indented;
 }
 
+/** Second line of an indented log, so it is plain from the file itself that it was indented. */
+export const INDENT_NOTE = '*** Indented by Salesforce Multitools. "Unindent Apex Log" restores the original log. ***';
+
+/** Whether the start of a log carries the indent note. */
+export function hasIndentNote(head: string): boolean {
+    return head.includes(`\n${INDENT_NOTE}`);
+}
+
+/** Add the note below the header line. Returns the given buffer itself when it is already there. */
+export function addIndentNote(log: Buffer): Buffer {
+    if (log.includes(`\n${INDENT_NOTE}`)) {
+        return log;
+    }
+    const end = log.indexOf(NEWLINE);
+    const newline = end > 0 && log[end - 1] === 13 ? '\r\n' : '\n';
+    if (end < 0) {
+        return Buffer.concat([log, Buffer.from(newline + INDENT_NOTE)]);
+    }
+    const next = end + 1;
+    return Buffer.concat([log.subarray(0, next), Buffer.from(INDENT_NOTE + newline), log.subarray(next)]);
+}
+
+/** Take the note out again, byte for byte. Returns the given buffer itself when there is none. */
+export function removeIndentNote(log: Buffer): Buffer {
+    const found = log.indexOf(`\n${INDENT_NOTE}`);
+    if (found < 0) {
+        return log;
+    }
+    let from = found + 1;
+    let to = from + Buffer.byteLength(INDENT_NOTE);
+    if (log[to] === 13) {
+        to++;
+    }
+    if (log[to] === NEWLINE) {
+        to++;
+    } else {
+        // It was the last line: the line break before it was added with it
+        from = log[found - 1] === 13 ? found - 1 : found;
+    }
+    return Buffer.concat([log.subarray(0, from), log.subarray(to)]);
+}
+
 export function indentApexLog(text: string): string {
     return indentBytes(Buffer.from(text)).toString();
 }

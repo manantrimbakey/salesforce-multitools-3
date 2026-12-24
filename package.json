@@ -146,7 +146,20 @@
                 "salesforceMultitools-3.indentDebugLogs": {
                     "type": "boolean",
                     "default": true,
-                    "description": "Indented Apex debug logs: indent (by rewriting the file with leading spaces) and highlight logs when you open them, and show the Indent / Unindent buttons. Turn off to leave logs as they are."
+                    "description": "Apex debug logs: highlight them when you open them and show the Indent / Unindent buttons. Indenting rewrites the file with leading spaces, only when you ask. Turn off to leave logs as they are."
+                },
+                "salesforceMultitools-3.indentMethod": {
+                    "type": "string",
+                    "enum": [
+                        "wasm",
+                        "javascript"
+                    ],
+                    "enumDescriptions": [
+                        "WebAssembly: faster on large logs.",
+                        "JavaScript: the same result, without WebAssembly."
+                    ],
+                    "default": "wasm",
+                    "description": "How Apex debug logs are indented and unindented. Both give the same result."
                 },
                 "salesforceMultitools-3.lastModifiedAutoRefreshInterval": {
                     "type": "number",

@@ -104,6 +104,10 @@
             }
         },
         {
+            "match": "^\\*\\*\\* Indented by Salesforce Multitools\\..*$",
+            "name": "comment.line.note.apexlog"
+        },
+        {
             "match": "^\\s*\\*\\*\\*.*$",
             "name": "invalid.deprecated.skipped.apexlog"
         }

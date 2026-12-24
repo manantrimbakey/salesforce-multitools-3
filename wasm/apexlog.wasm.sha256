@@ -1,0 +1,3 @@
+187d0972b5fdf986e55d4f93bf2b11b8775a5e2777c0eebda9e9a9f3612594e0  wasm/indent.c
+fcdb854bed47aa4f0d7bf192f4abee0af7abed2dc95e56c03d349615fdf04fbf  scripts/dev/build-wasm.sh
+d60d28e16ff32105e1bca5e99b54a47bd6497913e958a988aacca9fc0e5808d6  wasm/apexlog.wasm

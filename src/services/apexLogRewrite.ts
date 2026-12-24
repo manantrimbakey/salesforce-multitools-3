@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 import * as fs from 'fs';
-import { indentBytes, isIndentedBytes, unindentBytes } from './apexLogFormatter';
+import { addIndentNote, indentBytes, removeIndentNote, unindentBytes } from './apexLogFormatter';
 
 export type RewriteMode = 'indent' | 'unindent';
 
@@ -12,11 +12,16 @@ export interface RewriteResult {
 }
 
 /** Write the indented / unindented log next to the original, which is not touched. */
-export async function prepareRewrite(filePath: string, mode: RewriteMode): Promise<RewriteResult> {
+export async function prepareRewrite(
+    filePath: string,
+    mode: RewriteMode,
+    transform: (log: Buffer) => Buffer = mode === 'indent' ? indentBytes : unindentBytes,
+): Promise<RewriteResult> {
     const bytes = await fs.promises.readFile(filePath);
-    const result = (mode === 'indent' ? indentBytes : unindentBytes)(bytes);
+    const changed = transform(bytes);
+    const result = mode === 'indent' ? addIndentNote(changed) : removeIndentNote(changed);
     if (result === bytes) {
-        return { indented: isIndentedBytes(bytes) };
+        return { indented: mode === 'indent' };
     }
     const tempPath = `${filePath}.${randomBytes(6).toString('hex')}.tmp`;
     try {

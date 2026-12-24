@@ -150,3 +150,10 @@ Status: in progress on `feature/apex-log-tree`.
 - [x] Check with real 4rst logs (19.9 MB, FINEST): exits line up, unindent byte-exact, VS Code test host
 - [ ] By eye (F5): colours and folding, especially above 20 MB / 300k lines
 - [ ] Real flow / trigger / validation logs not tried
+
+### Apex log indent: final shape (2026-12-24)
+
+- [x] No indenting on open; Indent / Unindent buttons only, with a note line in the indented log
+- [x] Worker thread, WASM (default) or JavaScript (`indentMethod`), build checks the committed `.wasm`
+- [x] Tab close and reopen instead of revert, README GIF, docs, changelog
+- [ ] One unindent of a 19.9 MB log took 65 s once in a test host; cause unknown, not reproduced in 10 more runs

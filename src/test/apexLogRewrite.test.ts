@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { INDENT_NOTE } from '../services/apexLogFormatter';
 import { prepareRewrite } from '../services/apexLogRewrite';
 
 const LOG = [
@@ -25,6 +26,18 @@ suite('apexLogRewrite', () => {
         assert.strictEqual(indented, true);
         assert.ok(tempPath && fs.readFileSync(tempPath, 'utf8').includes('\n 10:00'));
         assert.strictEqual(fs.readFileSync(file, 'utf8'), LOG);
+    });
+
+    test('adds a note line when indenting and removes it exactly when unindenting', async () => {
+        const logs = [`${LOG}\n`, LOG.replace(/\n/g, '\r\n'), LOG.split('\n')[0], '10:00:00.0 (1)|USER_INFO|x\n'];
+        for (const original of logs) {
+            fs.writeFileSync(file, original);
+            fs.renameSync((await prepareRewrite(file, 'indent')).tempPath ?? '', file);
+            assert.ok(fs.readFileSync(file, 'utf8').split('\n')[1].startsWith(INDENT_NOTE), original);
+            assert.deepStrictEqual(await prepareRewrite(file, 'indent'), { indented: true });
+            fs.renameSync((await prepareRewrite(file, 'unindent')).tempPath ?? '', file);
+            assert.strictEqual(fs.readFileSync(file, 'utf8'), original);
+        }
     });
 
     test('writes nothing when there is nothing to change', async () => {

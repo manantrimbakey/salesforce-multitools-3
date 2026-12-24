@@ -18,16 +18,22 @@ in `client/src/components/debugLogFetcher`.
 
 ## Indented logs
 
-Opening an Apex `.log` file in a Salesforce project rewrites it with one space of indent per code unit, method, query
-and DML block, and highlights debug statements, entries, queries, DML, flows and errors. Blocks fold.
+Opening an Apex `.log` file in a Salesforce project highlights debug statements, entries, queries, DML, flows and
+errors. The file is not changed until you press **Indent Apex Log** (editor title button), which rewrites it with one
+space of indent per code unit, method, query and DML block, so blocks fold, and adds a second line saying it is indented.
 
-- Only leading spaces are added, and a file that is already indented is left alone.
-- **Unindent Apex Log** (editor title button) restores the original text exactly, and that file is not indented again
-  until you press **Indent Apex Log**. Do this before using Apex Replay Debugger, which may not read an indented log.
+- Only leading spaces and that one line are added.
+- **Unindent Apex Log** removes both and restores the original text exactly. Do this before using Apex Replay
+  Debugger, which may not read an indented log.
 - Setting `salesforceMultitools-3.indentDebugLogs` (on by default) switches the feature. Off: opened logs are not
-  indented or highlighted and the buttons are hidden; the two commands still work from the command palette.
+  highlighted and the buttons are hidden; the two commands still work from the command palette.
 - Which blocks appear depends on the debug level: method entries need Apex Code `FINE` or higher.
 - VS Code limits highlighting and folding in very large files.
+- Indenting runs in a worker thread. Setting `salesforceMultitools-3.indentMethod` picks the engine: `wasm` (default;
+  `wasm/indent.c`, built with `scripts/dev/build-wasm.sh`, the built file is committed) or `javascript`
+  (`apexLogFormatter.ts`, also used if WASM cannot be loaded). Change both together: `apexLogWasm.test.ts` compares
+  them. Every build checks that the
+  `.wasm` matches its source: a development build rebuilds it, a production build fails.
 
 ## Debug level when starting logging
 
