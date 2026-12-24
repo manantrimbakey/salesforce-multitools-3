@@ -1,14 +1,25 @@
 /**
- * Entry point of the worker thread that indents / unindents a log, so a 20 MB file does not block the extension host.
- * Built into `dist/apexLogWorker.js`.
+ * Entry point of the worker thread that does the heavy work on a log, so a 20 MB file does not block the extension
+ * host. Built into `dist/apexLogWorker.js`.
  */
+import * as fs from 'fs';
 import { parentPort, workerData } from 'worker_threads';
 import { prepareRewrite, RewriteMode } from './apexLogRewrite';
+import { buildStackIndex } from './apexLogStack';
 import { CompiledWasm, wasmTransform } from './apexLogWasm';
 
-const { filePath, mode, wasm } = workerData as { filePath: string; mode: RewriteMode; wasm?: CompiledWasm };
-// Without a module the JavaScript formatter is used
-const transform = wasm ? (log: Buffer) => wasmTransform(wasm, log, mode) : undefined;
+export type LogTask =
+    | { task: 'rewrite'; filePath: string; mode: RewriteMode; wasm?: CompiledWasm }
+    | { task: 'stack'; filePath: string };
+
+async function run(job: LogTask): Promise<unknown> {
+    if (job.task === 'stack') {
+        return buildStackIndex(await fs.promises.readFile(job.filePath));
+    }
+    const { filePath, mode, wasm } = job;
+    // Without a module the JavaScript formatter is used
+    return prepareRewrite(filePath, mode, wasm ? (log) => wasmTransform(wasm, log, mode) : undefined);
+}
 
 // A rejection ends the worker with an `error` event, which the host reports
-void prepareRewrite(filePath, mode, transform).then((result) => parentPort?.postMessage(result));
+void run(workerData as LogTask).then((result) => parentPort?.postMessage(result));

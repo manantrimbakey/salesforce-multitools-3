@@ -25,3 +25,4 @@
 - Only org `4rst` is used for any work, including read-only checks (owner instruction, repeated in CLAUDE.md); the live harness lists other orgs in the dropdown, never select them.
 - A `worker_threads` worker inherits the host's `process.execArgv`; under F5 that holds `--inspect-brk`, so it waits for a debugger and never answers. Pass `execArgv: []`, give it a timeout, and test with `--inspect-brk-extensions`.
 - Benchmark the wrapper too: a per-byte JavaScript loop around a WASM call cost more than the call (190 ms on 20 MB) and led to the wrong advice. Use `Buffer.indexOf`.
+- Closing the only tab of a column removes the column: hold it with a blank webview tab while reopening, and check layout changes with a second column open.

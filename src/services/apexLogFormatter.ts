@@ -173,15 +173,31 @@ interface Line {
     /** A line with a timestamp and an event name. */
     isEvent: boolean;
     level: number;
+    /** Blocks around an event line, not limited like `level`. Only set on event lines, as are the two below. */
+    depth: number;
+    opens: boolean;
+    closes: boolean;
+    event: string;
 }
 
 /**
  * Visit every line with its nesting level, whether or not the log is indented, until `visit` returns false.
  * The same object is passed each time, to avoid an allocation per line.
  */
-function walk(log: Buffer, visit: (line: Line) => boolean): void {
+export function walk(log: Buffer, visit: (line: Line) => boolean): void {
     const stack: Block[] = [];
-    const line: Line = { start: 0, textStart: 0, next: 0, blank: true, isEvent: false, level: 0 };
+    const line: Line = {
+        start: 0,
+        textStart: 0,
+        next: 0,
+        blank: true,
+        isEvent: false,
+        level: 0,
+        depth: 0,
+        opens: false,
+        closes: false,
+        event: '',
+    };
 
     for (let start = 0; start < log.length; start = line.next) {
         const newline = log.indexOf(NEWLINE, start);
@@ -218,6 +234,10 @@ function walk(log: Buffer, visit: (line: Line) => boolean): void {
                     stack.length = index;
                 }
             }
+            line.event = event;
+            line.depth = stack.length;
+            line.opens = opens;
+            line.closes = opener !== undefined;
             line.level = Math.min(stack.length, MAX_LEVEL);
             if (opens) {
                 stack.push({ event, name });

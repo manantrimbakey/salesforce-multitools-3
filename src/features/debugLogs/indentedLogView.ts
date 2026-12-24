@@ -224,15 +224,30 @@ async function reopenTab(uri: vscode.Uri): Promise<boolean> {
     const index = group.tabs.indexOf(tab);
     const { viewColumn } = group;
     const { isPreview: preview, isPinned } = tab;
-    if (!(await vscode.window.tabGroups.close(tab, true))) {
-        return false;
+    // Closing the only tab of one column among several removes that column, and the log would move to another one
+    // (e.g. into the stack trace panel's). A blank tab of the same name holds the column meanwhile
+    const holder =
+        group.tabs.length === 1 && vscode.window.tabGroups.all.length > 1
+            ? vscode.window.createWebviewPanel(
+                  'salesforceApexLogReload',
+                  tab.label,
+                  { viewColumn, preserveFocus: true },
+                  {},
+              )
+            : undefined;
+    try {
+        if (!(await vscode.window.tabGroups.close(tab, true))) {
+            return false;
+        }
+        // Not openTextDocument: a document opened by an extension stays alive after its tab is closed
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn, preview });
+        if (isPinned) {
+            await vscode.commands.executeCommand('workbench.action.pinEditor');
+        }
+        await vscode.commands.executeCommand('moveActiveEditor', { to: 'position', by: 'tab', value: index + 1 });
+    } finally {
+        holder?.dispose();
     }
-    // Not openTextDocument: a document opened by an extension stays alive after its tab is closed
-    await vscode.commands.executeCommand('vscode.open', uri, { viewColumn, preview });
-    if (isPinned) {
-        await vscode.commands.executeCommand('workbench.action.pinEditor');
-    }
-    await vscode.commands.executeCommand('moveActiveEditor', { to: 'position', by: 'tab', value: index + 1 });
     return true;
 }
 

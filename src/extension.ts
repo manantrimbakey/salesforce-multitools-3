@@ -9,6 +9,7 @@ import { CommandHandler } from './commands/commandHandler';
 import { ConfigWatcher } from './configWatcher';
 import { SidebarProvider } from './features/sidePanel/SidebarProvider';
 import { DebugLogWebviewPanel } from './features/debugLogs/webviewPanel';
+import { registerLogStackPanel } from './features/debugLogs/logStackPanel';
 import { registerIndentedLogView } from './features/debugLogs/indentedLogView';
 
 async function inSalesforceProject(workspaceRoot: vscode.Uri): Promise<boolean> {
@@ -52,6 +53,7 @@ function continueActivation(context: vscode.ExtensionContext) {
 
     // Show Apex logs indented and highlighted
     registerIndentedLogView(context);
+    registerLogStackPanel(context);
 
     // Register the sidebar view
     const sidebarRegistrations = SidebarProvider.register(context);

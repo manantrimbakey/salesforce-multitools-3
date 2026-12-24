@@ -157,3 +157,18 @@ Status: in progress on `feature/apex-log-tree`.
 - [x] Worker thread, WASM (default) or JavaScript (`indentMethod`), build checks the committed `.wasm`
 - [x] Tab close and reopen instead of revert, README GIF, docs, changelog
 - [ ] One unindent of a 19.9 MB log took 65 s once in a test host; cause unknown, not reproduced in 10 more runs
+
+## Apex log stack trace panel (2026-12-24)
+
+Agreed: panel right of the log, only the call path to the cursor line, follows the cursor, simple tree.
+
+- [x] Block index (pure, same nesting rules as indenting), built in the worker, cached per file version
+- [x] Panel, command, editor title and context menu
+- [x] Tests, VS Code test host, timing on the 20 MB log, docs, changelog
+- [ ] Owner to try it under F5 on a real log
+
+### Stack panel extras (2026-12-24)
+
+- [x] Open Apex class at line (method rows: declaration; statements: enclosing class at line)
+- [x] Repeated queries, rows per query, errors list, governor limits, debug statements with search
+- [x] Tests, check against real 4rst logs, VS Code test host screenshot, docs, changelog

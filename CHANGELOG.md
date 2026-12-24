@@ -6,7 +6,8 @@ All notable changes to the "salesforce-multitools-3" extension will be documente
 
 ### Features
 
-- Apex debug logs are highlighted when you open them, and **Indent Apex Log** (editor title button) indents them (one space for each code unit, method, query and DML block) so debug statements, method entries and errors stand out. Blocks can be folded. The log file itself is rewritten and gets a line saying it is indented; **Unindent Apex Log** puts it back exactly as it was. The whole feature can be turned off with the `indentDebugLogs` setting. Indenting uses WebAssembly; the `indentMethod` setting switches to JavaScript
+- **Apex Stack Trace** panel: opens beside a debug log (turn off with the `openApexStackAutomatically` setting) and shows how execution got to the line your cursor is on, from the code unit down through methods, flows, queries and DML. It follows the cursor, and clicking a row jumps to that line. It also counts the SOQL queries and DML statements run up to that line (each list can cover the whole log instead) and lists them with their rows, flags queries run more than once, lists the errors in the log, lists and searches all its debug statements and shows the governor limits used. `{ }` on a row opens the Apex class or trigger at that line
+- Apex debug logs are highlighted when you open them, and **Indent Apex Log** (editor title button) indents them (one space for each code unit, method, query and DML block) so debug statements, method entries and errors stand out. Blocks can be folded, also in large logs. The log file itself is rewritten and gets a line saying it is indented; **Unindent Apex Log** puts it back exactly as it was. The whole feature can be turned off with the `indentDebugLogs` setting. Indenting uses WebAssembly; the `indentMethod` setting switches to JavaScript
 
 ## [0.12.0]
 

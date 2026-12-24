@@ -96,6 +96,11 @@
                 "icon": "$(list-tree)"
             },
             {
+                "command": "salesforce-multitools-3.showApexStack",
+                "title": "Show Apex Stack Trace",
+                "icon": "$(type-hierarchy-sub)"
+            },
+            {
                 "command": "salesforce-multitools-3.unindentApexLog",
                 "title": "Unindent Apex Log",
                 "category": "Salesforce Multitool",
@@ -148,6 +153,11 @@
                     "default": true,
                     "description": "Apex debug logs: highlight them when you open them and show the Indent / Unindent buttons. Indenting rewrites the file with leading spaces, only when you ask. Turn off to leave logs as they are."
                 },
+                "salesforceMultitools-3.openApexStackAutomatically": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Open the Apex Stack Trace panel beside an Apex debug log when the log is opened. Once you close the panel it stays closed until you use Show Apex Stack Trace."
+                },
                 "salesforceMultitools-3.indentMethod": {
                     "type": "string",
                     "enum": [
@@ -169,17 +179,34 @@
                 }
             }
         },
+        "configurationDefaults": {
+            "[apexlog]": {
+                "editor.foldingMaximumRegions": 65000
+            }
+        },
         "menus": {
+            "editor/context": [
+                {
+                    "command": "salesforce-multitools-3.showApexStack",
+                    "when": "resourceLangId == apexlog",
+                    "group": "navigation"
+                }
+            ],
             "editor/title": [
+                {
+                    "command": "salesforce-multitools-3.showApexStack",
+                    "when": "resourceLangId == apexlog",
+                    "group": "navigation@2"
+                },
                 {
                     "command": "salesforce-multitools-3.indentApexLog",
                     "when": "config.salesforceMultitools-3.indentDebugLogs && resourceLangId == apexlog && !salesforceMultitools.logIndented",
-                    "group": "navigation"
+                    "group": "navigation@1"
                 },
                 {
                     "command": "salesforce-multitools-3.unindentApexLog",
                     "when": "config.salesforceMultitools-3.indentDebugLogs && resourceLangId == apexlog && salesforceMultitools.logIndented",
-                    "group": "navigation"
+                    "group": "navigation@1"
                 }
             ],
             "commandPalette": [

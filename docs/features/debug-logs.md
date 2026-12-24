@@ -28,12 +28,41 @@ space of indent per code unit, method, query and DML block, so blocks fold, and 
 - Setting `salesforceMultitools-3.indentDebugLogs` (on by default) switches the feature. Off: opened logs are not
   highlighted and the buttons are hidden; the two commands still work from the command palette.
 - Which blocks appear depends on the debug level: method entries need Apex Code `FINE` or higher.
-- VS Code limits highlighting and folding in very large files.
+- Blocks fold in the editor. VS Code keeps only 5,000 foldable blocks in a file by default, too few for a large log,
+  so the extension raises that for Apex logs (`editor.foldingMaximumRegions`). VS Code still limits highlighting and
+  folding above 20 MB or 300,000 lines.
 - Indenting runs in a worker thread. Setting `salesforceMultitools-3.indentMethod` picks the engine: `wasm` (default;
   `wasm/indent.c`, built with `scripts/dev/build-wasm.sh`, the built file is committed) or `javascript`
   (`apexLogFormatter.ts`, also used if WASM cannot be loaded). Change both together: `apexLogWasm.test.ts` compares
   them. Every build checks that the
   `.wasm` matches its source: a development build rebuilds it, a production build fails.
+
+## Stack trace of a log line
+
+Opening an Apex log opens a panel beside it (setting `salesforceMultitools-3.openApexStackAutomatically`, on by
+default; once closed it stays closed until **Show Apex Stack Trace**, in the editor title or right-click menu) with the blocks around the
+cursor line, outermost first. It follows the cursor; a row jumps to its line. Method rows need Apex Code `FINE` or
+higher, and the panel says so when the log was taken below that. It works on indented and unindented logs and does not
+change the file.
+
+The divider below the call stack drags to give it more or less height. Below it (each opens on click):
+
+- **Errors**: exceptions, fatal errors, flow and validation failures.
+- Each list below has **To line** / **All** in its header: up to the cursor line, or the whole log (rows after the
+  cursor are dimmed). Errors and debug statements start on **All**, the others on **To line**.
+- **Repeated queries**: the same query run more than once up to the cursor, usually a query inside a loop.
+- **SOQL queries** (with rows returned) and **DML statements**. Needs Database `INFO` or higher.
+- **Debug statements**, with a search over the whole message (500 listed at most). Click one
+  to jump to it.
+- **Governor limits** that were used: the total from the log's limit summary and, with Apex Profiling `FINE` or higher,
+  the count at the cursor line. Savepoints and rollbacks count as DML statements, so that number can exceed the list.
+
+The other lists show at most 100 entries. **`{ }`** on a row opens the source from the workspace: a method or trigger row at its
+declaration, any other row at its Apex line in the class that was running. Anonymous Apex has no file. The source may
+have changed since the log was written.
+
+The log is indexed once per file version on the worker thread (`apexLogStack.ts`: start, end and parent of each block,
+about 0.2 s for 20 MB); each cursor move is then a binary search.
 
 ## Debug level when starting logging
 

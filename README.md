@@ -53,9 +53,13 @@ Fetch and analyze Salesforce debug logs with enhanced filtering and UI:
 
 ![Debug Logs Fetcher](./asset/Debug_Logs_Fetcher.gif)
 
+- **Stack trace of any log line**: put the cursor on a line and a side panel shows the path of code units, methods and queries that led there
+
 **Indent a log to see what called what**, and put it back with one click:
 
 ![Indent and unindent an Apex debug log](./asset/Apex_Log_Indent.gif)
+
+![Stack trace panel beside an Apex debug log](./asset/Apex_Stack_Trace.gif)
 
 ### 🔐 Permission Compare
 
