@@ -4,6 +4,8 @@ All notable changes to the "salesforce-multitools-3" extension will be documente
 
 ## [Unreleased]
 
+## [0.13.0]
+
 ### Features
 
 - **Apex Stack Trace** panel: opens beside a debug log (turn off with the `openApexStackAutomatically` setting) and shows how execution got to the line your cursor is on, from the code unit down through methods, flows, queries and DML. It follows the cursor, and clicking a row jumps to that line. It also counts the SOQL queries and DML statements run up to that line (each list can cover the whole log instead) and lists them with their rows, flags queries run more than once, lists the errors in the log, lists and searches all its debug statements, however many there are, and shows the governor limits used. `{ }` on a row opens the Apex class or trigger at that line
