@@ -88,6 +88,9 @@ vsce package --no-dependencies -o "$vsix"
 listing="$(unzip -Z1 "$vsix")"
 echo "$listing" | grep -Eq '\.map$|^extension/src/|^extension/docs/|node_modules' && die "$vsix contains files that must not ship (maps, src, docs or node_modules)"
 echo "$listing" | grep -q '^extension/dist/extension.js$' || die "$vsix has no dist/extension.js"
+for file in apexLogWorker.js apexlog.wasm; do
+    echo "$listing" | grep -q "^extension/dist/$file$" || die "$vsix has no dist/$file"
+done
 echo "built $vsix ($(du -h "$vsix" | cut -f1), $(echo "$listing" | wc -l) entries)"
 
 if [ "$yes" = 0 ]; then

@@ -1,4 +1,6 @@
+const fs = require('fs');
 const esbuild = require('esbuild');
+const { checkWasm } = require('./scripts/dev/check-wasm');
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -53,6 +55,11 @@ const common = {
 
 // The React webview is built separately (`pnpm run build:client`, or `vite build --watch` via `watch:client`).
 async function main() {
+    // Built by scripts/dev/build-wasm.sh and committed; the extension loads it from next to itself.
+    // A production (release) build never rebuilds it, so it ships only what is committed
+    checkWasm({ rebuild: !production });
+    fs.mkdirSync('dist', { recursive: true });
+    fs.copyFileSync('wasm/apexlog.wasm', 'dist/apexlog.wasm');
     const contexts = await Promise.all([
         esbuild.context({
             ...common,
@@ -60,6 +67,12 @@ async function main() {
             outfile: 'dist/extension.js',
             external: ['vscode'],
             plugins: [lazySfCorePlugin, esbuildProblemMatcherPlugin],
+        }),
+        esbuild.context({
+            ...common,
+            entryPoints: ['src/services/apexLogWorker.ts'],
+            outfile: 'dist/apexLogWorker.js',
+            plugins: [esbuildProblemMatcherPlugin],
         }),
         esbuild.context({
             ...common,

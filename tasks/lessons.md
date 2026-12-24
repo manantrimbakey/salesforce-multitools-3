@@ -23,3 +23,8 @@
 - "No SOQL source" is not "no source": check the Metadata API `read` for profile data (login hours, IP ranges) before declaring a section not comparable. Verify against the real org what the read returns (4rst).
 - Seeding metadata in 4rst: same-type elements in a permission set XML must be adjacent; permission sets have no record-type `default`; a profile with a visible record type needs a default (omit the entry instead); `sf project delete source` also deletes the local file; the scenario fixtures live in `scripts/dev/permission-compare-scenarios/`.
 - Only org `4rst` is used for any work, including read-only checks (owner instruction, repeated in CLAUDE.md); the live harness lists other orgs in the dropdown, never select them.
+- A `worker_threads` worker inherits the host's `process.execArgv`; under F5 that holds `--inspect-brk`, so it waits for a debugger and never answers. Pass `execArgv: []`, give it a timeout, and test with `--inspect-brk-extensions`.
+- Benchmark the wrapper too: a per-byte JavaScript loop around a WASM call cost more than the call (190 ms on 20 MB) and led to the wrong advice. Use `Buffer.indexOf`.
+- Closing the only tab of a column removes the column: hold it with a blank webview tab while reopening, and check layout changes with a second column open.
+- Never push something made again and again (a panel per open) into `context.subscriptions`: it keeps every old one. Push one disposable for the current one, and measure memory over repeated open/close.
+- A virtual list draws nothing while hidden: redraw on ResizeObserver, not only on new data. Test the panel by switching between two open logs.
