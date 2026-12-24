@@ -18,7 +18,7 @@ import {
 import { fileVersion, indentModule, onDidRewriteLog, Rewritten } from './indentedLogView';
 import { runLogWorker } from '../../services/apexLogWorkerClient';
 import { Logger } from '../../utils/logger';
-import { stackPage } from './logStackPage';
+import { WebviewUtils } from '../../utils/webview';
 
 const SOURCE = 'ApexLogStack';
 const WORKER_TIMEOUT_MS = 10000;
@@ -28,7 +28,7 @@ const ROWS_PER_PAGE = 200;
 const MAX_SEARCH = 200;
 
 interface Message {
-    type?: string;
+    command?: unknown;
     line?: unknown;
     text?: unknown;
     section?: unknown;
@@ -62,17 +62,20 @@ class LogStackPanel implements vscode.Disposable {
     private cached: { key: string; index: Promise<StackIndex> } | undefined;
     /** Only the answer for the latest cursor position is shown. */
     private latest = 0;
+    private closed = false;
 
     constructor(
         private readonly panel: vscode.WebviewPanel,
+        private readonly extensionPath: string,
         onClosed: () => void,
     ) {
-        panel.webview.html = stackPage();
         panel.webview.onDidReceiveMessage(
             (message: Message) => void this.receive(message),
             undefined,
             this.disposables,
         );
+        // Listening starts first, so no early message is lost
+        void this.load();
         panel.onDidDispose(
             () => {
                 onClosed();
@@ -97,6 +100,15 @@ class LogStackPanel implements vscode.Disposable {
         );
     }
 
+    /** The React app of the other webviews, told to show the stack trace component. */
+    private async load(): Promise<void> {
+        const html = await WebviewUtils.getWebviewContent(this.panel.webview, this.extensionPath);
+        // Closed while the file was read
+        if (!this.closed) {
+            this.panel.webview.html = html;
+        }
+    }
+
     follow(editor: vscode.TextEditor): void {
         this.editor = editor;
         this.schedule();
@@ -107,6 +119,7 @@ class LogStackPanel implements vscode.Disposable {
     }
 
     dispose(): void {
+        this.closed = true;
         clearTimeout(this.timer);
         this.disposables.splice(0).forEach((disposable) => disposable.dispose());
     }
@@ -128,7 +141,7 @@ class LogStackPanel implements vscode.Disposable {
         });
         if (request === this.latest) {
             this.view = view;
-            await this.panel.webview.postMessage({ type: 'show', ...view });
+            await this.panel.webview.postMessage({ command: 'apexStackShow', view });
         }
     }
 
@@ -154,7 +167,10 @@ class LogStackPanel implements vscode.Disposable {
             const { version } = this.debugs;
             // A list that stops at the cursor is read from its end
             const atEnd = until !== undefined;
-            await this.panel.webview.postMessage({ type: 'debugs', version, total: lines.length, atEnd });
+            await this.panel.webview.postMessage({
+                command: 'apexStackDebugs',
+                list: { version, total: lines.length, atEnd },
+            });
         }
         const note = data.frames.length
             ? levelHint(document.lineAt(0).text)
@@ -178,7 +194,7 @@ class LogStackPanel implements vscode.Disposable {
         const key = `${filePath}:${fileVersion(await fs.promises.stat(filePath))}`;
         if (this.cached?.key !== key) {
             if (request === this.latest) {
-                await this.panel.webview.postMessage({ type: 'show', note: 'Reading the log…' });
+                await this.panel.webview.postMessage({ command: 'apexStackShow', view: { note: 'Reading the log…' } });
             }
             const started = Date.now();
             const script = path.join(__dirname, 'apexLogWorker.js');
@@ -211,16 +227,21 @@ class LogStackPanel implements vscode.Disposable {
         }
         if (Number.isInteger(from) && from >= 0 && from < list.lines.length) {
             const items = debugRows(document, list.index, list.lines, from, ROWS_PER_PAGE);
-            await this.panel.webview.postMessage({ type: 'rows', version, from, items });
+            await this.panel.webview.postMessage({ command: 'apexStackRows', version, from, items });
         }
     }
 
-    private async receive({ type, line, text, section, wholeLog, from, version }: Message): Promise<void> {
-        if (type === 'rows') {
+    private async receive({ command, line, text, section, wholeLog, from, version }: Message): Promise<void> {
+        if (command === 'ready') {
+            // The app asks which component to show
+            await this.panel.webview.postMessage({ command: 'setActiveComponent', component: 'apexStack' });
+            return;
+        }
+        if (command === 'apexStackRows') {
             await this.sendRows(from, version);
             return;
         }
-        if (type === 'scope') {
+        if (command === 'apexStackScope') {
             const known = SCOPED_SECTIONS.find((name) => name === section);
             if (known) {
                 this.scopes[known] = wholeLog === true;
@@ -228,14 +249,14 @@ class LogStackPanel implements vscode.Disposable {
             }
             return;
         }
-        if (type === 'ready') {
+        if (command === 'apexStackReady') {
             // Whatever was posted before the page listened is lost
             this.debugsShown = undefined;
             this.schedule();
-            await this.panel.webview.postMessage({ type: 'show', ...this.view });
+            await this.panel.webview.postMessage({ command: 'apexStackShow', view: this.view });
             return;
         }
-        if (type === 'search' && typeof text === 'string') {
+        if (command === 'apexStackSearch' && typeof text === 'string') {
             this.search = text.slice(0, MAX_SEARCH);
             this.schedule();
             return;
@@ -253,10 +274,10 @@ class LogStackPanel implements vscode.Disposable {
         const viewColumn =
             vscode.window.visibleTextEditors.find((editor) => editor.document === document)?.viewColumn ??
             vscode.ViewColumn.One;
-        if (type === 'open') {
+        if (command === 'apexStackOpen') {
             const selection = new vscode.Range(line, 0, line, 0);
             await vscode.commands.executeCommand('vscode.open', document.uri, { viewColumn, selection });
-        } else if (type === 'source' && this.cached) {
+        } else if (command === 'apexStackSource' && this.cached) {
             const target = sourceTarget(document, await this.cached.index, line);
             if (target) {
                 await openSource(target, viewColumn);
@@ -325,9 +346,12 @@ export function registerLogStackPanel(context: vscode.ExtensionContext): void {
             'salesforceApexStack',
             'Apex Stack Trace',
             { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-            { enableScripts: true, localResourceRoots: [] },
+            {
+                enableScripts: true,
+                localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview')],
+            },
         );
-        current = new LogStackPanel(panel, () => {
+        current = new LogStackPanel(panel, context.extensionUri.fsPath, () => {
             current = undefined;
             dismissed = true;
         });

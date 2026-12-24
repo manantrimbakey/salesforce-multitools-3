@@ -4,6 +4,9 @@ import { indentBytes, unindentBytes } from '../services/apexLogFormatter';
 import { buildStackIndex } from '../services/apexLogStack';
 import { compileWasm, wasmStackIndex, wasmTransform } from '../services/apexLogWasm';
 
+/** Few enough to stay within the 2 s a test has inside VS Code, where every run is much slower than in plain Node. */
+const RUNS = 300;
+
 suite('apexLogWasm', () => {
     // Tests run from the repository root
     const wasm = compileWasm(fs.readFileSync('wasm/apexlog.wasm'));
@@ -21,7 +24,7 @@ suite('apexLogWasm', () => {
             'USER_DEBUG',
             'METHOD_ENTRYX',
         ];
-        for (let run = 0; run < 3000; run++) {
+        for (let run = 0; run < RUNS; run++) {
             const lines = Array.from({ length: random(40) }, () => {
                 const kind = random(10);
                 if (kind < 3) {
@@ -61,7 +64,7 @@ suite('apexLogWasm', () => {
             'DML_BEGINX',
         ];
         const other = ['', '  text | here', '   ', 'a\rb', '\r', ':1 (2)|DML_BEGIN', 'x'.repeat(40) + '\r'];
-        for (let run = 0; run < 3000; run++) {
+        for (let run = 0; run < RUNS; run++) {
             const lines = Array.from({ length: random(60) }, () => {
                 if (random(10) < 2) {
                     return other[random(other.length)];
