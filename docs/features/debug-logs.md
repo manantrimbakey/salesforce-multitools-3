@@ -16,6 +16,19 @@ in `client/src/components/debugLogFetcher`.
   removes the cached local copies. The webview asks for confirmation first.
 - Start / stop logging (TraceFlag) for a user, with a **debug level picker**.
 
+## Indented logs
+
+Opening an Apex `.log` file in a Salesforce project rewrites it with one space of indent per code unit, method, query
+and DML block, and highlights debug statements, entries, queries, DML, flows and errors. Blocks fold.
+
+- Only leading spaces are added, and a file that is already indented is left alone.
+- **Unindent Apex Log** (editor title button) restores the original text exactly, and that file is not indented again
+  until you press **Indent Apex Log**. Do this before using Apex Replay Debugger, which may not read an indented log.
+- Setting `salesforceMultitools-3.indentDebugLogs` (on by default) switches the feature. Off: opened logs are not
+  indented or highlighted and the buttons are hidden; the two commands still work from the command palette.
+- Which blocks appear depends on the debug level: method entries need Apex Code `FINE` or higher.
+- VS Code limits highlighting and folding in very large files.
+
 ## Debug level when starting logging
 
 The picker next to the start button lists **"Default (Multitools)"** plus the org's existing `DebugLevel` records
@@ -38,12 +51,13 @@ back by the service, cleaned up) using `scripts/dev/org-check.js`. Not yet seen 
 
 ## Where things live
 
-| Concern              | File                                     |
-| -------------------- | ---------------------------------------- |
-| Routes + validation  | `src/rpc/routes.ts`                      |
-| Org operations       | `src/services/debugLogService.ts`        |
-| Streaming log bodies | `src/services/logBodyClient.ts`          |
-| Local cache          | `src/services/logStorage.ts`             |
-| Log parsing          | `src/services/apexLogParser.ts`          |
-| UI                   | `client/src/components/debugLogFetcher/` |
-| API client + types   | `client/src/api/`                        |
+| Concern              | File                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| Routes + validation  | `src/rpc/routes.ts`                                                                          |
+| Org operations       | `src/services/debugLogService.ts`                                                            |
+| Streaming log bodies | `src/services/logBodyClient.ts`                                                              |
+| Local cache          | `src/services/logStorage.ts`                                                                 |
+| Log parsing          | `src/services/apexLogParser.ts`                                                              |
+| Indented logs        | `src/features/debugLogs/indentedLogView.ts`, `src/services/apexLogFormatter.ts`, `syntaxes/` |
+| UI                   | `client/src/components/debugLogFetcher/`                                                     |
+| API client + types   | `client/src/api/`                                                                            |

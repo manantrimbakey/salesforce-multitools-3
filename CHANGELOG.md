@@ -4,6 +4,10 @@ All notable changes to the "salesforce-multitools-3" extension will be documente
 
 ## [Unreleased]
 
+### Features
+
+- Apex debug logs are now indented when you open them (one space for each code unit, method, query and DML block) and highlighted, so debug statements, method entries and errors stand out. Blocks can be folded. The log file itself is rewritten; **Unindent Apex Log** (editor title button) puts it back exactly as it was. The whole feature can be turned off with the `indentDebugLogs` setting
+
 ## [0.12.0]
 
 ### Features

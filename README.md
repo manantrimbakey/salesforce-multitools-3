@@ -45,6 +45,7 @@ Fetch and analyze Salesforce debug logs with enhanced filtering and UI:
 - **Command**: Use `Salesforce Multitool: Open Debug Logs` or from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`)
 - User-specific log filtering with typeahead search, plus filtering by log size (above or below a size you choose)
 - Interactive log viewer with method name tracking
+- **Readable Apex logs**: any debug log you open is indented by code unit, method, query and DML block, with debug statements, entries and errors highlighted and blocks that fold. One click removes the indent again
 - Responsive table with tooltips and optimized layout
 - One-click download and open in VS Code; downloaded logs are saved in your project (`.sfdx/_multi-tool/debug-logs`) so reopening is instant
 - Delete one log, all logs, or all logs of one user (more than 2000 at once is fine); you are asked to confirm first

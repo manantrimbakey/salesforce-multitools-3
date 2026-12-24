@@ -123,3 +123,30 @@ On branch `feature/last-modified-types` (off `dev2`).
 
 Verified on 4rst: `Compare_Test_*` items deployed for the types it had none of (they stay in the org), then the
 extension run in a VS Code test host. Custom metadata records have no modified date in the Metadata API.
+
+# Feature: indented (tree) view for Apex debug logs
+
+Status: in progress on `feature/apex-log-tree`.
+
+## Design (proposed)
+
+- The stored / original `.log` is never changed (replay tools need the raw text). The indented text is a read-only
+  virtual document (`TextDocumentContentProvider`).
+- 1 space per nesting level. Nesting from paired events (`CODE_UNIT_STARTED/FINISHED`, `METHOD_ENTRY/EXIT`,
+  `CONSTRUCTOR_ENTRY/EXIT`, `SYSTEM_METHOD_ENTRY/EXIT`, `SOQL_EXECUTE_BEGIN/END`, `DML_BEGIN/END`, flow and
+  validation pairs; full list to be taken from the Salesforce docs and real 4rst logs).
+- Indentation folding then collapses any method / code unit block.
+- Edge cases: unpaired exit, exit missing (truncated or `*** Skipped` log), exception unwinding, multi-line
+  `USER_DEBUG` / heap dump lines, very large logs (up to 20 MB), non-Apex `.log` files (leave alone).
+
+## Tasks
+
+- [x] Owner answers: auto-open for any Apex log, all lines indented; highlighting wanted
+- [x] Pure formatter `src/services/apexLogFormatter.ts` + tests
+- [x] Content provider, command, editor title button (raw <-> tree)
+- [x] Syntax highlighting: `apexlog` language + TextMate grammar (debugs, method / code unit entries, SOQL, DML, errors)
+- [x] Docs, README, CHANGELOG
+- [x] Owner change: rewrite the `.log` file in place instead of a separate read-only view
+- [x] Check with real 4rst logs (19.9 MB, FINEST): exits line up, unindent byte-exact, VS Code test host
+- [ ] By eye (F5): colours and folding, especially above 20 MB / 300k lines
+- [ ] Real flow / trigger / validation logs not tried

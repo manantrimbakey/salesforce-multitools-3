@@ -1,0 +1,111 @@
+{
+    "name": "Apex Debug Log",
+    "scopeName": "source.apexlog",
+    "patterns": [
+        {
+            "begin": "^\\s*(\\d{1,2}:\\d{2}:\\d{2}\\.\\d+ \\(\\d+\\))\\|(USER_DEBUG)\\|(\\[\\d+\\])\\|([A-Z]+)\\|",
+            "beginCaptures": {
+                "1": {
+                    "name": "comment.line.timestamp.apexlog"
+                },
+                "2": {
+                    "name": "keyword.control.debug.apexlog markup.bold"
+                },
+                "3": {
+                    "name": "constant.numeric.line.apexlog"
+                },
+                "4": {
+                    "name": "constant.language.level.apexlog"
+                }
+            },
+            "end": "(?=^\\s*\\d{1,2}:\\d{2}:\\d{2}\\.\\d+ \\(\\d+\\)\\|)|(?=^\\s*\\*\\*\\*)",
+            "contentName": "string.unquoted.debug.apexlog"
+        },
+        {
+            "match": "^\\s*(\\d{1,2}:\\d{2}:\\d{2}\\.\\d+ \\(\\d+\\))\\|(EXCEPTION_THROWN|FATAL_ERROR|FLOW_ELEMENT_ERROR|VALIDATION_FAIL)(?![A-Z_])(?:.*\\|([^|]*))?$",
+            "captures": {
+                "1": {
+                    "name": "comment.line.timestamp.apexlog"
+                },
+                "2": {
+                    "name": "invalid.illegal.error.apexlog"
+                },
+                "3": {
+                    "name": "invalid.illegal.error.apexlog"
+                }
+            }
+        },
+        {
+            "match": "^\\s*(\\d{1,2}:\\d{2}:\\d{2}\\.\\d+ \\(\\d+\\))\\|(CODE_UNIT_STARTED)(?![A-Z_])(?:.*\\|([^|]*))?$",
+            "captures": {
+                "1": {
+                    "name": "comment.line.timestamp.apexlog"
+                },
+                "2": {
+                    "name": "keyword.control.codeunit.apexlog markup.bold"
+                },
+                "3": {
+                    "name": "entity.name.type.apexlog markup.bold"
+                }
+            }
+        },
+        {
+            "match": "^\\s*(\\d{1,2}:\\d{2}:\\d{2}\\.\\d+ \\(\\d+\\))\\|(METHOD_ENTRY|CONSTRUCTOR_ENTRY|SYSTEM_METHOD_ENTRY|SYSTEM_CONSTRUCTOR_ENTRY)(?![A-Z_])(?:.*\\|([^|]*))?$",
+            "captures": {
+                "1": {
+                    "name": "comment.line.timestamp.apexlog"
+                },
+                "2": {
+                    "name": "support.function.entry.apexlog"
+                },
+                "3": {
+                    "name": "entity.name.function.apexlog"
+                }
+            }
+        },
+        {
+            "match": "^\\s*(\\d{1,2}:\\d{2}:\\d{2}\\.\\d+ \\(\\d+\\))\\|(SOQL_EXECUTE_BEGIN|SOSL_EXECUTE_BEGIN|DML_BEGIN|CALLOUT_REQUEST)(?![A-Z_])(?:.*\\|([^|]*))?$",
+            "captures": {
+                "1": {
+                    "name": "comment.line.timestamp.apexlog"
+                },
+                "2": {
+                    "name": "support.type.data.apexlog"
+                },
+                "3": {
+                    "name": "constant.other.data.apexlog"
+                }
+            }
+        },
+        {
+            "match": "^\\s*(\\d{1,2}:\\d{2}:\\d{2}\\.\\d+ \\(\\d+\\))\\|([A-Z_]*FLOW_[A-Z_]+|WF_[A-Z_]+|VALIDATION_[A-Z_]+)(?![A-Z_])",
+            "captures": {
+                "1": {
+                    "name": "comment.line.timestamp.apexlog"
+                },
+                "2": {
+                    "name": "storage.type.automation.apexlog"
+                }
+            }
+        },
+        {
+            "match": "^\\s*\\d{1,2}:\\d{2}:\\d{2}\\.\\d+ \\(\\d+\\)\\|(?:[A-Z_]+_(?:EXIT|FINISHED|END)|HEAP_ALLOCATE|STATEMENT_EXECUTE|VARIABLE_[A-Z_]+|SYSTEM_MODE_[A-Z_]+)(?![A-Z_]).*$",
+            "name": "comment.line.noise.apexlog"
+        },
+        {
+            "match": "^\\s*(\\d{1,2}:\\d{2}:\\d{2}\\.\\d+ \\(\\d+\\))\\|([A-Z0-9_]+)(?![A-Z_])",
+            "captures": {
+                "1": {
+                    "name": "comment.line.timestamp.apexlog"
+                },
+                "2": {
+                    "name": "keyword.other.event.apexlog"
+                }
+            }
+        },
+        {
+            "match": "^\\s*\\*\\*\\*.*$",
+            "name": "invalid.deprecated.skipped.apexlog"
+        }
+    ]
+}
