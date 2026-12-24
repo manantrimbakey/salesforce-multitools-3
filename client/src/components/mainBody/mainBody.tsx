@@ -8,6 +8,7 @@ const COMPONENTS = {
     componentFileSwitcher: lazy(() => import('../componentFileSwitcher/componentFileSwitcher')),
     debugLogFetcher: lazy(() => import('../debugLogFetcher/debugLogFetcher')),
     permissionCompare: lazy(() => import('../permissionCompare/permissionCompare')),
+    apexStack: lazy(() => import('../apexStack/apexStack')),
 };
 
 type ComponentName = keyof typeof COMPONENTS;
@@ -37,7 +38,16 @@ function MainBody() {
 
     return (
         <Box sx={{ width: '100%', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-            <Box sx={{ flexGrow: 1, minHeight: 0, width: '100%', overflow: 'hidden', padding: '8px' }}>
+            {/* The stack trace panel reaches its edges */}
+            <Box
+                sx={{
+                    flexGrow: 1,
+                    minHeight: 0,
+                    width: '100%',
+                    overflow: 'hidden',
+                    padding: activeComponent === 'apexStack' ? 0 : '8px',
+                }}
+            >
                 <Suspense
                     fallback={
                         <Box sx={{ display: 'flex', justifyContent: 'center', pt: 4 }}>

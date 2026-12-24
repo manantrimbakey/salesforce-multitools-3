@@ -48,9 +48,12 @@ async function realpathOrSelf(target: string): Promise<string> {
  * True when the path is inside one of the open workspace folders. Symlinks are resolved on both
  * sides, so a link inside the workspace cannot be used to reach files outside it.
  */
-export async function isInsideWorkspace(targetPath: string): Promise<boolean> {
+export async function isInsideWorkspace(
+    targetPath: string,
+    folders = vscode.workspace.workspaceFolders ?? [],
+): Promise<boolean> {
     const resolved = await realpathOrSelf(targetPath);
-    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+    for (const folder of folders) {
         if (isWithin(await realpathOrSelf(folder.uri.fsPath), resolved)) {
             return true;
         }

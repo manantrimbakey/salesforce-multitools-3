@@ -44,13 +44,15 @@ suite('validation', () => {
     suite('isInsideWorkspace', () => {
         let root: string;
         let outside: string;
+        // Passed in: inside VS Code `workspace.workspaceFolders` cannot be set
+        const inside = (target: string) =>
+            isInsideWorkspace(target, [{ uri: vscode.Uri.file(root), name: '', index: 0 }]);
 
         suiteSetup(() => {
             root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
             outside = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-'));
             fs.mkdirSync(path.join(root, 'src'));
             fs.symlinkSync(outside, path.join(root, 'link'));
-            (vscode.workspace as { workspaceFolders: unknown }).workspaceFolders = [{ uri: { fsPath: root } }];
         });
 
         suiteTeardown(() => {
@@ -59,18 +61,18 @@ suite('validation', () => {
         });
 
         test('accepts the root, nested paths and not-yet-existing paths', async () => {
-            assert.ok(await isInsideWorkspace(root));
-            assert.ok(await isInsideWorkspace(path.join(root, 'src')));
-            assert.ok(await isInsideWorkspace(path.join(root, 'src', 'new.txt')));
+            assert.ok(await inside(root));
+            assert.ok(await inside(path.join(root, 'src')));
+            assert.ok(await inside(path.join(root, 'src', 'new.txt')));
         });
 
         test('rejects traversal and sibling folders', async () => {
-            assert.strictEqual(await isInsideWorkspace(path.join(root, '..')), false);
-            assert.strictEqual(await isInsideWorkspace(`${root}-evil`), false);
+            assert.strictEqual(await inside(path.join(root, '..')), false);
+            assert.strictEqual(await inside(`${root}-evil`), false);
         });
 
         test('rejects symlinks that point outside the workspace', async () => {
-            assert.strictEqual(await isInsideWorkspace(path.join(root, 'link')), false);
+            assert.strictEqual(await inside(path.join(root, 'link')), false);
         });
     });
 });
