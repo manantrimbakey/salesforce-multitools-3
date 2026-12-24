@@ -37,6 +37,9 @@ client/dist/**/*.map
 # `!dist/**` would also re-include stale *.map files; list the shipped files explicitly instead.
 !dist/extension.js
 !dist/sfcore.js
+!dist/apexLogWorker.js
+!dist/apexlog.wasm
+wasm/**
 !dist/webview/**
 
 # Repository metadata and tooling
